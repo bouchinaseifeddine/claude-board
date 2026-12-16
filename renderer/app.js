@@ -2153,13 +2153,18 @@ function drawVoices() {
   const de = voices().filter((v) => /^(en|de)/.test(v.lang)).sort((a, b) => a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
   $('#sVoice').innerHTML = '<option value="">Automatic (English or German)</option>' + de.map((v) => `<option value="${esc(v.name)}">${esc(v.name)} · ${esc(v.lang)}</option>`).join('');
   $('#sVoice').value = B.settings.voice || ''; $('#sRate').value = B.settings.voiceRate || 1.05;
-  $('#sVoiceLang').value = B.settings.voiceLang || 'auto'; $('#sVoiceSend').value = B.settings.voiceSend || 'auto'; $('#sVoiceWords').value = B.settings.voiceWords || '';
+  $('#sVoiceSend').value = B.settings.voiceSend || 'auto'; $('#sVoiceWords').value = B.settings.voiceWords || '';
 }
 speechSynthesis.onvoiceschanged = () => { if ($('#setDlg').open) drawVoices(); };
 $('#sVoice').onchange = () => { B.settings.voice = $('#sVoice').value; persist(); };
 $('#sRate').onchange = () => { B.settings.voiceRate = +$('#sRate').value; persist(); };
 async function drawVoiceModel() {
   const s = await api.voiceStatus();
+  const languages = $('#sVoiceLang');
+  languages.replaceChildren(...s.languages.map(([code, label]) => new Option(label, code)));
+  languages.value = B.settings.voiceLang || 'auto';
+  if (!languages.value) languages.value = 'auto';
+  languages.disabled = false;
   $('#voiceState').textContent = !s.bin ? 'Voice needs whisper.cpp: run “brew install whisper-cpp” in Terminal.' : s.model ? 'Voice is ready. Press the mic in any chat, talk, and pause.' : 'Almost ready: download the speech model below.';
   $('#vModelNote').textContent = s.downloading ? 'Downloading the accurate model…'
     : s.best ? 'Whisper large-v3 turbo: the accurate one. Runs on this Mac.'

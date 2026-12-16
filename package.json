@@ -5,6 +5,7 @@
   "main": "main.mjs",
   "scripts": {
     "start": "electron .",
+    "test": "node --test",
     "dist": "electron-builder --mac dir"
   },
   "license": "MIT",
@@ -24,6 +25,7 @@
     "productName": "Claude Board",
     "files": [
       "main.mjs",
+      "voice-languages.mjs",
       "usage.mjs",
       "sounds.mjs",
       "summary.mjs",
