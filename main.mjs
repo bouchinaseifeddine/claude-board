@@ -23,6 +23,7 @@ import { startSync, setWatched, busyCards } from './sync.mjs';
 import { planLimits, tokenUsage } from './usage.mjs';
 import { check as checkUpdate, install as installUpdate, REPO } from './updater.mjs';
 import { initSounds, playSound, TONES } from './sounds.mjs';
+import { VOICE_LANGUAGES, whisperArgs } from './voice-languages.mjs';
 import { setBrowserHooks, startBridge, bridgeEnv, listBrowsers, browserFrame, browserInput, closeBrowser } from './browser.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -686,7 +687,7 @@ function ipc() {
   }));
 
   handle('theme:set', (t) => { nativeTheme.themeSource = t === 'light' || t === 'dark' ? t : 'system'; });
-  handle('voice:status', () => { const m = voiceModel(); return { bin: !!whisperBin(), model: !!m, modelName: m ? path.basename(m) : null, best: m ? path.basename(m) === VOICE_BEST.file : false, mb: VOICE_BEST.mb, downloading: !!voiceDl }; });
+  handle('voice:status', () => { const m = voiceModel(); return { bin: !!whisperBin(), model: !!m, modelName: m ? path.basename(m) : null, best: m ? path.basename(m) === VOICE_BEST.file : false, mb: VOICE_BEST.mb, downloading: !!voiceDl, languages: VOICE_LANGUAGES }; });
   handle('voice:mic', async () => (process.platform !== 'darwin' ? true : systemPreferences.askForMediaAccess('microphone')));
   // fetch the accurate model once (about 570 MB), with progress for the settings pane
   handle('voice:download', async () => {
@@ -717,10 +718,8 @@ function ipc() {
     const f = path.join(os.tmpdir(), `claude-board-${Date.now()}.wav`);
     fs.writeFileSync(f, Buffer.from(wav));
     try {
-      const args = ['-m', model, '-f', f, '-l', ['en', 'de'].includes(lang) ? lang : 'auto', '-nt', '-np', '-sns',
-        '-bs', '5', '-bo', '5', '-t', String(Math.min(8, Math.max(4, os.cpus().length - 2)))];
-      // the prompt primes whisper with this chat's words (project names, files, tech terms) so they come out spelled right
-      const p = String(prompt).replace(/\s+/g, ' ').trim().slice(-600); if (p) args.push('--prompt', p);
+      const threads = Math.min(8, Math.max(4, os.cpus().length - 2));
+      const args = whisperArgs({ model, audio: f, lang, prompt, threads });
       const text = await new Promise((resolve, reject) => execFile(bin, args, { timeout: 120000 }, (err, stdout) => (err ? reject(err) : resolve(stdout))));
       const clean = text.replace(/\[[^\]]*\]|\([^)]*(music|musik|applause|noise|silence|stille)[^)]*\)/gi, '').replace(/\s+/g, ' ').trim();
       return VOICE_JUNK.test(clean) ? '' : clean;

@@ -57,6 +57,8 @@ Speech is turned into text on your Mac with [whisper.cpp](https://github.com/ggm
 1. In Terminal, run `brew install whisper-cpp`.
 2. In Claude Board, open *Settings → Voice* and press *Download* to get the speech model (about 570 MB, once).
 
+Under *Settings → Voice → Language I speak*, choose a dictation language or leave it on *Automatic*. This does not change the read-aloud voice.
+
 Then press the mic in any chat, talk, and pause.
 
 ## Run it from source

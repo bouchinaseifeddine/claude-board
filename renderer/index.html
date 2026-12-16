@@ -311,17 +311,17 @@
       </section>
       <section data-pane="voice" hidden>
         <h3>Voice</h3>
-        <p class="lead">Speech is turned into text on this Mac with whisper.cpp. No audio leaves your computer. It understands German and English.</p>
+        <p class="lead">Speech is turned into text on this Mac with whisper.cpp. No audio leaves your computer.</p>
         <p id="voiceState" class="note"></p>
         <div class="set-row"><div><b>Speech model</b><p id="vModelNote">Checking…</p><div class="vdl" id="vDl" hidden><i id="vDlBar"></i></div></div>
           <button class="btn" type="button" id="vModelGet" hidden>Download</button></div>
         <div class="set-row"><div><b>Language I speak</b><p>Pick one if you always speak the same language. Whisper makes fewer mistakes when it doesn't have to guess.</p></div>
-          <select id="sVoiceLang"><option value="auto">Automatic</option><option value="en">English</option><option value="de">German</option></select></div>
+          <select id="sVoiceLang" aria-label="Language I speak" disabled><option value="auto">Automatic</option></select></div>
         <div class="set-row"><div><b>When I stop talking</b><p>Press the mic once and talk. After a short pause your words are sent, or only put in the message box so you can check them first.</p></div>
           <select id="sVoiceSend"><option value="auto">Send right away</option><option value="fill">Put text in the box</option></select></div>
         <div class="set-row"><div><b>Words it should know</b><p>Names, products and terms you use a lot, separated by commas. The open chat's own words are added automatically.</p></div>
           <input id="sVoiceWords" placeholder="Move2Pay, Flutter, Supabase, Tailscale"></div>
-        <div class="set-row"><div><b>Read replies aloud</b><p>In talk mode, Claude's replies are spoken with your Mac's voice. Long replies are summed up first. Nothing leaves your Mac except that short summary request.</p></div>
+        <div class="set-row"><div><b>Read replies aloud</b><p>In talk mode, Claude's replies are spoken in English or German with your Mac's voice. Long replies are summed up first. Nothing leaves your Mac except that short summary request.</p></div>
           <select id="sVoice"></select></div>
         <div class="set-row"><div><b>Speaking speed</b></div><input type="range" id="sRate" min="0.7" max="1.6" step="0.05"></div>
         <div class="row end"><button class="btn" type="button" id="sVoiceTest">Test voice</button></div>
