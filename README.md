@@ -23,7 +23,7 @@ From version 1.1 on, Claude Board updates itself: when a new release is out you 
 - **Welcome and guided tour.** On first start you pick the features you want; a short tour then shows each one on your real board. Change them any time in Settings → Features.
 - **Board.** Drag cards between columns, with projects, repositories, priorities, branch and merge-request badges, and a list view.
 - **Chat on the card.** Talk to Claude, attach files, approve or deny tool calls, answer Claude's questions and approve plans.
-- **Several accounts.** Switch with one click. When one runs out of usage, a popup offers to continue on another.
+- **Several accounts.** Switch with one click, or give a project its own account (Edit project → Claude account) so its chats always run there. When one runs out of usage, a popup offers to continue on another.
 - **Usage panel** for 5-hour and weekly limits.
 - **Review changes.** See a diff of every file Claude edited in a chat. Keep (stage) or undo each one; new files go to the Trash.
 - **Auto model.** Sonnet with low effort for quick questions, Opus with high effort for big tasks. Can be set per chat.

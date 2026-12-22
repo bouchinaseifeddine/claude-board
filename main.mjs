@@ -207,6 +207,9 @@ function handle(name, fn) { handlers[name] = fn; ipcMain.handle(name, (_e, arg) 
 let remote = null;
 const cardById = (id) => board.cards.find((c) => c.id === id);
 const projectOf = (card) => board.projects.find((p) => p.id === card.projectId) || board.projects[0];
+// which Claude account a chat runs on: the project's own account if it has one, else the one in use (top left)
+const activeAcc = () => board.accounts.find((a) => a.id === board.activeAccount) || board.accounts[0];
+const accountFor = (card) => (card && board.accounts.find((a) => a.id === projectOf(card)?.account)) || activeAcc();
 // Main-side card changes go out as patches so they never overwrite what the window is editing.
 function patchCard(id, patch) {
   const c = cardById(id); if (!c) return;
@@ -310,7 +313,7 @@ async function startRun(cardId, text, images = [], mode, retried = false) {
   if (prev) await Promise.race([prev.closed, new Promise((r) => setTimeout(r, 8000))]);
   if (runs.has(cardId)) { try { runs.get(cardId).q.close?.(); } catch {} runs.delete(cardId); }
 
-  const acc = board.accounts.find((a) => a.id === board.activeAccount) || board.accounts[0];
+  const acc = accountFor(card);
   const permissionMode = mode || card.mode || board.settings.mode || 'default';
   const options = {
     cwd: card.cwd && fs.existsSync(card.cwd) ? card.cwd : (projectOf(card).root && fs.existsSync(projectOf(card).root) ? projectOf(card).root : HOME),
@@ -473,7 +476,7 @@ function ipc() {
     const job = (async () => {
       const { ask, reply, count, earlier } = lastReply(msgs);
       if (!reply.trim()) throw new Error('Claude has not written a reply yet.');
-      const acc = board.accounts.find((a) => a.id === board.activeAccount) || board.accounts[0];
+      const acc = accountFor(board.cards.find((c) => c.sessionId === sessionId));
       const run = async (model, acc) => {
         const q = query({ prompt: replyPrompt(ask, reply, lang), options: {
           cwd: HOME, env: accountEnv(acc), tools: [], maxTurns: 1, persistSession: false, settingSources: [], strictMcpConfig: true, mcpServers: {},
@@ -509,7 +512,10 @@ function ipc() {
   // ran out of limit: switch the active account and (optionally) let Claude carry on in that chat
   handle('account:switchContinue', async ({ accountId, cardId, resume = true } = {}) => {
     if (!board.accounts.some((a) => a.id === accountId)) throw new Error('That account no longer exists.');
-    board.activeAccount = accountId; saveBoard(false);
+    // a chat in a project with its own account moves that project to the new account; otherwise switch the one in use
+    const proj = cardId && cardById(cardId) ? projectOf(cardById(cardId)) : null;
+    if (proj?.account && board.accounts.some((a) => a.id === proj.account)) proj.account = accountId; else board.activeAccount = accountId;
+    saveBoard(false);
     toWindow('board:replace', board); remote?.broadcast('board:replace', board);
     if (cardId && resume && cardById(cardId)) await startRun(cardId, 'Please continue where you left off.');
     return true;
@@ -673,6 +679,7 @@ function ipc() {
     const acc = board.accounts.find((a) => a.id === id); if (!acc) return false;
     board.accounts = board.accounts.filter((a) => a.id !== id);
     if (board.activeAccount === id) board.activeAccount = 'main';
+    for (const p of board.projects) if (p.account === id) delete p.account; // those projects follow the account in use again
     saveBoard();
     // remove only this account's own folder; the linked history stays where it is
     if (acc.dir && acc.dir.startsWith(path.join(app.getPath('userData'), 'accounts'))) {

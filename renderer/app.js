@@ -96,6 +96,9 @@ const cardById = (id) => B.cards.find((c) => c.id === id) || preview.get(id);
 const sessionOf = (id) => sessions.find((s) => s.sessionId === id);
 const filterText = () => $('#search').value.trim().toLowerCase();
 const account = (id) => B.accounts.find((a) => a.id === id) || B.accounts[0];
+// the project's own Claude account, or null when it follows the account in use (top left)
+const project = (id) => B.projects.find((x) => x.id === id) || P();
+const projAccount = (p) => (p?.account && B.accounts.find((a) => a.id === p.account)) || null;
 
 function repoOf(cwd, proj = P()) {
   if (!cwd || !proj) return null;
@@ -610,7 +613,9 @@ function fillPeek(card) {
   fillSelects();
   $('#chatKey').textContent = card.key;
   const acc = card.accountId ? account(card.accountId) : null;
-  $('#chatAcct').innerHTML = acc ? `· last answered by <span class="avatar sm">${esc(acc.name[0].toUpperCase())}</span>${esc(acc.name)}` : '';
+  const pin = projAccount(project(card.projectId));
+  $('#chatAcct').innerHTML = acc && (!pin || pin.id !== acc.id) ? `· last answered by <span class="avatar sm">${esc(acc.name[0].toUpperCase())}</span>${esc(acc.name)}` : '';
+  if (pin) $('#chatAcct').innerHTML += ` · runs on <span class="avatar sm">${esc(pin.name[0].toUpperCase())}</span>${esc(pin.name)} <span class="note">(project)</span>`;
   $('#chatTitle').textContent = card.title;
   $('#chatCol').value = card.col;
   $('#chatPrio').value = card.priority || 'none';
@@ -1285,6 +1290,9 @@ function openProject(p) {
   $('#pName').value = p?.name || ''; $('#pKey').value = p?.key || ''; $('#pRoot').value = p?.root || '';
   draftRepos = (p?.repos || []).map((r) => ({ ...r })); draftColor = p?.color || PCOLORS[B.projects.length % PCOLORS.length]; draftIcon = p?.icon || null;
   $('#pDelete').hidden = !p || B.projects.length < 2;
+  $('#pAccount').innerHTML = `<option value="">Account in use (now ${esc(account(B.activeAccount).name)})</option>` + B.accounts.map((a) =>
+    `<option value="${esc(a.id)}">${esc(a.name)}${acctInfo[a.id]?.loggedIn ? (acctInfo[a.id].email ? ' · ' + esc(acctInfo[a.id].email) : '') : acctInfo[a.id] ? ' · not signed in' : ''}</option>`).join('');
+  $('#pAccount').value = projAccount(p)?.id || '';
   drawProjDraft(); $('#projDlg').showModal(); $('#pName').focus();
 }
 function drawProjDraft() {
@@ -1324,9 +1332,10 @@ $('#projDlg').onclose = () => {
   if ($('#projDlg').returnValue !== 'save') return;
   const name = $('#pName').value.trim(), key = $('#pKey').value.trim() || name.slice(0, 3).toUpperCase();
   if (!name) return;
-  if (editing) Object.assign(editing, { name, key, color: draftColor, icon: draftIcon || undefined, root: $('#pRoot').value, repos: draftRepos });
+  const acct = $('#pAccount').value || undefined;
+  if (editing) Object.assign(editing, { name, key, color: draftColor, icon: draftIcon || undefined, root: $('#pRoot').value, repos: draftRepos, account: acct });
   else {
-    const p = { id: 'p_' + Math.random().toString(36).slice(2, 10), name, key, color: draftColor, icon: draftIcon || undefined, root: $('#pRoot').value, repos: draftRepos, seq: 0,
+    const p = { id: 'p_' + Math.random().toString(36).slice(2, 10), name, key, color: draftColor, icon: draftIcon || undefined, root: $('#pRoot').value, repos: draftRepos, account: acct, seq: 0,
       columns: [{ id: 'todo', name: 'Todo' }, { id: 'doing', name: 'In Progress' }, { id: 'testing', name: 'Testing' }, { id: 'done', name: 'Done' }] };
     B.projects.push(p); B.activeProject = p.id; expanded.add(p.id); repoFilter = null; closeChat();
   }
@@ -1406,7 +1415,11 @@ $('#addAcct').onclick = async () => {
   acctInfo[id] = { loggedIn: false }; drawAccounts(); renderNav();
   login(id);
 };
-api.onBoard((nb) => { B.accounts = nb.accounts; B.activeAccount = nb.activeAccount; renderNav(); drawAccounts(); });
+api.onBoard((nb) => {
+  B.accounts = nb.accounts; B.activeAccount = nb.activeAccount;
+  for (const p of B.projects) { const q = nb.projects?.find((x) => x.id === p.id); if (q) p.account = q.account; }
+  renderNav(); drawAccounts();
+});
 
 // ---------- settings ----------
 function openSettings(pane = 'appearance') { drawSettings(); showPane(pane); $('#setDlg').showModal(); }
@@ -1432,7 +1445,7 @@ function drawSettings() {
   const ps = $('#projSettings'); ps.innerHTML = '';
   for (const p of B.projects) {
     const d = document.createElement('div'); d.className = 'acct-card';
-    d.innerHTML = `${pico(p, 'lg')}<span class="who"><b>${esc(p.name)}</b><small>${p.repos.length} repositor${p.repos.length === 1 ? 'y' : 'ies'} · ${esc((p.root || 'no main folder').replace(/^\/Users\/[^/]+/, '~'))}</small></span>`;
+    d.innerHTML = `${pico(p, 'lg')}<span class="who"><b>${esc(p.name)}</b><small>${p.repos.length} repositor${p.repos.length === 1 ? 'y' : 'ies'} · ${esc((p.root || 'no main folder').replace(/^\/Users\/[^/]+/, '~'))} · ${projAccount(p) ? 'runs on ' + esc(projAccount(p).name) : 'account in use'}</small></span>`;
     const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = 'Edit'; b.onclick = () => openProject(p); d.append(b);
     ps.append(d);
   }
@@ -1874,9 +1887,11 @@ function drawLimit() {
 async function limitSwitch(id) {
   const d = limitCtx; $('#limitDlg').close();
   try {
+    const proj = cardById(d?.cardId) ? project(cardById(d.cardId).projectId) : null, pinned = !!projAccount(proj);
     await api.switchContinue({ accountId: id, cardId: d?.cardId, resume: !!cardById(d?.cardId) });
-    B.activeAccount = id; renderNav(); drawAccounts(); drawUsageMini();
-    toast(`Switched to ${accountName(id)}.${cardById(d?.cardId) ? ' Claude is carrying on where it stopped.' : ''}`, 5000);
+    if (pinned) proj.account = id; else B.activeAccount = id;
+    renderNav(); drawAccounts(); drawUsageMini();
+    toast(`${pinned ? `"${proj.name}" now runs on` : 'Switched to'} ${accountName(id)}.${cardById(d?.cardId) ? ' Claude is carrying on where it stopped.' : ''}`, 5000);
   } catch (e) { toast(cleanErr(e)); }
 }
 $('#limitWait').onclick = () => $('#limitDlg').close();
