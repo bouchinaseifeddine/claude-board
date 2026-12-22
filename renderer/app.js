@@ -371,11 +371,11 @@ function cardEl(card) {
   const d = document.createElement('article');
   d.className = 'card' + (card.id === openId ? ' open' : '');
   d.draggable = true; d.dataset.id = card.id;
-  const branch = s?.branch && s.branch !== 'HEAD' ? `<span class="chip" title="${esc(s.branch)}">${ICON.branch}${esc(s.branch)}</span>` : '';
+  const branch = branchChip(card);
   const start = !card.sessionId && card.prompt && !runs[card.id] ? '<button class="btn start">Start</button>' : '';
   d.innerHTML = `<div class="top"><span class="key">${esc(card.key)}</span>${browserCards.has(card.id) ? '<span class="chip badge-web" title="Claude has a web page open · click to see it">◍ Browser</span>' : ''}${gitBadges(card)}<span class="spacer"></span>${prioIcon(card.priority)}</div>
     <div class="title">${esc(card.title)}</div>
-    <div class="meta">${liveChip(card)}<span class="chip" title="${esc(card.cwd)}">${ICON.folder}${esc(repo?.name || base(card.cwd))}</span>${branch}
+    <div class="meta">${liveChip(card)}${folderChips(card, repo)}${branch}
     ${card.schedule?.every ? `<span class="chip sched" title="Repeats · next ${esc(new Date(card.schedule.next || 0).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}">⟳ ${esc(schedLabel(card.schedule))}</span>` : ''}${ticketOf(card) ? `<span class="chip ticket" title="${esc(toolName(ticketOf(card).provider))} ticket ${esc(ticketOf(card).ident)}">✈ ${esc(ticketOf(card).ident)}</span>` : ''}
     <span class="when">${ago(card.lastActivity || s?.lastModified || card.createdAt)}</span></div>${start}`;
   const qb = questionBox(card); if (qb) { d.append(qb); d.classList.add('asking'); if (qb.classList.contains('live')) d.classList.add('live'); }
@@ -447,8 +447,8 @@ function renderList() {
       const s = sessionOf(card.sessionId), repo = repoOf(card.cwd, p);
       const r = document.createElement('div'); r.className = 'lrow' + (card.id === openId ? ' open' : ''); r.draggable = true; r.dataset.id = card.id;
       r.innerHTML = `<span class="key">${esc(card.key)}</span><span class="title">${esc(card.title)}${liveChip(card)}${gitBadges(card)}</span>
-        <span><span class="chip">${ICON.folder}${esc(repo?.name || base(card.cwd))}</span></span>
-        <span>${s?.branch && s.branch !== 'HEAD' ? `<span class="chip">${ICON.branch}${esc(s.branch)}</span>` : ''}</span>${prioIcon(card.priority)}<span class="when">${ago(card.lastActivity || s?.lastModified || card.createdAt)}</span>`;
+        <span class="where">${folderChips(card, repo)}</span>
+        <span>${branchChip(card)}</span>${prioIcon(card.priority)}<span class="when">${ago(card.lastActivity || s?.lastModified || card.createdAt)}</span>`;
       r.onclick = () => openChat(card.id);
       r.oncontextmenu = (e) => cardMenu(e, card);
       r.ondragstart = (e) => { dragging = true; e.dataTransfer.setData('text/card', card.id); };
@@ -620,9 +620,13 @@ function fillPeek(card) {
   $('#chatRepo').title = card.sessionId ? 'A started chat stays in its folder.' : '';
   $('#chatMode').value = card.mode || B.settings.mode;
   selectModel($('#chatModel'), card.model || '');
+  drawWhere(card);
+}
+function drawWhere(card) {
+  const w = workOf(card), where = w?.root || card.cwd;
   $('#chatBranch').innerHTML = [
-    `<span class="chip" title="${esc(card.cwd)}">${ICON.folder}${esc(card.cwd ? card.cwd.replace(/^\/Users\/[^/]+/, '~') : 'Home')}</span>`,
-    s?.branch && s.branch !== 'HEAD' ? `<span class="chip">${ICON.branch}${esc(s.branch)}</span>` : '',
+    `<span class="chip" title="${esc(w ? whereTitle(w) : where)}">${ICON.folder}${esc(where ? where.replace(/^\/Users\/[^/]+/, '~') : 'Home')}</span>`,
+    moreChip(w), branchChip(card),
   ].join('');
 }
 function closeChat() {
@@ -1476,18 +1480,38 @@ async function loadSessions(quiet) {
 }
 
 // ---------- where each branch stands, and Claude's open questions ----------
-function cardBranch(card) { const s = sessionOf(card.sessionId); return s?.branch && s.branch !== 'HEAD' ? s.branch : ''; }
+// A chat's repo and branch come from what it actually touched (edits, reads, cd, git -C), not from the folder it
+// started in: that folder's checked-out branch usually belongs to other work. A chat that hasn't touched a repo yet shows none.
+function workOf(card) { const w = card.sessionId && gitInfo['s:' + card.sessionId]; return w && !w.none ? w : null; }
+function folderChips(card, repo) {
+  const w = workOf(card);
+  const chip = w ? `<span class="chip" title="${esc(whereTitle(w))}">${ICON.folder}${esc(base(w.root))}</span>`
+    : `<span class="chip" title="${esc(card.cwd)}">${ICON.folder}${esc(repo?.name || base(card.cwd))}</span>`;
+  return chip + moreChip(w);
+}
+function whereTitle(w) {
+  const looked = (w.looked || []).map((o) => base(o.root));
+  return w.root + (w.lookedOnly ? ' · only looked at, no changes' : w.edits ? ` · ${w.edits} edit(s)` : '') + (looked.length ? '\nAlso looked at: ' + looked.join(', ') : '');
+}
+function moreChip(w) {
+  if (!w?.others?.length) return '';
+  const lines = w.others.map((o) => `${base(o.root)}${o.branch ? ' · ' + o.branch : ''}${o.edits ? ` · ${o.edits} edit(s)` : ''}`);
+  return `<span class="chip repos-more" title="${esc('This chat also works in:\n' + lines.join('\n'))}">+${w.others.length}</span>`;
+}
+// branch and merge request only for a repo the chat changed something in
+function branchChip(card) { const w = workOf(card), b = !w?.lookedOnly && w?.branch; return b ? `<span class="chip" title="${esc(b)}">${ICON.branch}${esc(b)}</span>` : ''; }
 async function refreshGit(only, fresh = false) {
-  const list = (only || B.cards.filter((c) => c.projectId === P().id)).filter((c) => c.cwd).map((c) => ({ cwd: c.cwd, branch: cardBranch(c), fresh }));
+  const list = (only || B.cards.filter((c) => c.projectId === P().id)).filter((c) => c.sessionId).map((c) => ({ sessionId: c.sessionId, cwd: c.cwd, fresh }));
   if (!list.length) return;
   try {
     const res = await api.gitStatus(list);
     if (JSON.stringify(res) === JSON.stringify(Object.fromEntries(Object.keys(res).map((k) => [k, gitInfo[k]])))) return;
     Object.assign(gitInfo, res); render();
+    if (openId && cardById(openId)) drawWhere(cardById(openId));
   } catch {}
 }
 function gitBadges(card) {
-  const g = gitInfo[card.cwd + '|' + cardBranch(card)]; if (!g) return '';
+  const g = workOf(card); if (!g || g.lookedOnly) return '';
   const out = [], m = g.mr;
   if (m) {
     const label = m.state === 'merged' ? 'Merged' : m.state === 'closed' ? 'Closed' : m.draft ? 'Draft' : 'Open';

@@ -210,6 +210,9 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--a
 .branch-line { padding: 0 16px 10px; display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 .branch-line:empty { padding-bottom: 0; }
 .branch-line .chip { max-width: 100%; }
+.lrow .where { display: flex; gap: 4px; align-items: center; min-width: 0; }
+.lrow .where .chip:first-child { min-width: 0; }
+.chip.repos-more { cursor: help; font-variant-numeric: tabular-nums; flex-shrink: 0; font-weight: 600; }
 .messages { flex: 1; overflow-y: auto; padding: 16px 18px 24px; display: flex; flex-direction: column; gap: 12px; }
 .msg { max-width: 100%; overflow-wrap: anywhere; }
 .msg.user { align-self: flex-end; background: var(--hover); color: var(--ink); padding: 9px 13px; border-radius: 14px 14px 4px 14px; max-width: 88%; white-space: pre-wrap; border: 1px solid var(--line); }

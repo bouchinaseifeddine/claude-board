@@ -24,9 +24,10 @@ let B = null, sessions = [], runs = {}, tab = 'board', col = null, openId = null
 const asks = new Map(), toolEls = new Map(), preview = new Map();
 let streamEl = null, streamText = '';
 let insight = {}, gitInfo = {}; const answered = new Set(), busyElsewhere = new Set(); let extT = null;
-const branchOf = (c) => { const s = sessionOf(c.sessionId); return s?.branch && s.branch !== 'HEAD' ? s.branch : ''; };
+// the repo a chat really works in (from what it touched), not the folder it started in; none until it touched one
+const workOf = (c) => { const w = c.sessionId && gitInfo['s:' + c.sessionId]; return w && !w.none ? w : null; };
 function badges(c) {
-  const g = gitInfo[c.cwd + '|' + branchOf(c)]; if (!g) return '';
+  const g = workOf(c); if (!g || g.lookedOnly) return '';
   const m = g.mr; let out = '';
   if (m) out = `<span class="chip git ${m.state === 'open' && m.draft ? 'draft' : m.state}">${m.state === 'merged' ? 'Merged' : m.state === 'closed' ? 'Closed' : m.draft ? 'Draft' : 'Open'} ${esc(m.id)}${m.state === 'open' && m.pipeline ? ` <i class="ci ${esc(m.pipeline)}"></i>` : ''}</span>`;
   else if (g.upstream && g.ahead) out = `<span class="chip git push">${g.ahead} to push</span>`;
@@ -39,7 +40,7 @@ async function refreshExtras() {
   const cards = B.cards.filter((c) => c.projectId === P().id);
   try { insight = await call('cards:insight', cards.map((c) => c.sessionId).filter(Boolean)); } catch {}
   render();
-  try { Object.assign(gitInfo, await call('git:status', cards.filter((c) => c.cwd).map((c) => ({ cwd: c.cwd, branch: branchOf(c) })))); } catch {}
+  try { Object.assign(gitInfo, await call('git:status', cards.filter((c) => c.sessionId).map((c) => ({ sessionId: c.sessionId, cwd: c.cwd })))); } catch {}
   render();
 }
 async function quick(c, text) {
@@ -133,7 +134,7 @@ function renderBoard() {
     const el = document.createElement('div'); el.className = 'card';
     el.innerHTML = `<div class="k">${esc(c.key)}</div><div class="t">${esc(c.title)}</div>
       <div class="meta">${st === 'waiting' ? '<span class="chip hot">Needs you</span>' : st ? '<span class="chip live"><span class="pip"></span>Working</span>' : busyElsewhere.has(c.id) ? '<span class="chip live elsewhere"><span class="pip"></span>In Claude Code</span>' : ''}
-      <span class="chip">${esc(repoOf(c.cwd)?.name || base(c.cwd))}</span>${badges(c)}<span class="when">${ago(c.lastActivity || s?.lastModified)}</span></div>`;
+      <span class="chip">${esc(workOf(c) ? base(workOf(c).root) : repoOf(c.cwd)?.name || base(c.cwd))}</span>${workOf(c)?.others?.length ? `<span class="chip">+${workOf(c).others.length}</span>` : ''}${badges(c)}<span class="when">${ago(c.lastActivity || s?.lastModified)}</span></div>`;
     const qb = qbox(c); if (qb) el.append(qb);
     el.onclick = () => openChat(c.id);
     let t; el.ontouchstart = () => (t = setTimeout(() => { t = null; moveSheet(c); }, 550));

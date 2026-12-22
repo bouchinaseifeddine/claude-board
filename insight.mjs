@@ -108,3 +108,104 @@ async function compute(cwd, branch) {
   }
   return out;
 }
+
+// ---------- which repos a chat actually works in ----------
+// A new chat starts in the project's default folder, whose checked-out branch belongs to some other piece of work.
+// So we read the chat itself (and its subagents). "Worked in" = edited files there or ran git write commands there
+// (commit, push, checkout, worktree, glab mr create …). "Looked at" = read, grep'd, cd'd into. Only repos the chat
+// worked in get a branch and merge request; a chat that only looked around shows the folder and nothing else.
+const EDIT = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+const LOOK = new Set(['Read', 'Grep', 'Glob', 'LS']);
+// commands that change this repo's branch or history (not `merge-base`, `tag -l`, `worktree add` = another folder, or `mr merge --repo …`)
+const GIT_WRITE = /^git\s+(?:-C\s+\S+\s+)?(?:commit|push|checkout|switch|merge|rebase|cherry-pick|reset|revert|am)(?=\s|$)|^(?:glab\s+mr|gh\s+pr)\s+create(?=\s|$)/;
+const HOME = process.env.HOME || '';
+const expand = (p) => (p.startsWith('~/') ? path.join(HOME, p.slice(2)) : p);
+const unq = (p) => p.replace(/^['"]|['"]$/g, '');
+const rootCache = new Map();
+function repoRoot(p) {
+  let dir = p;
+  while (dir && !fs.existsSync(dir) && dir !== path.dirname(dir)) dir = path.dirname(dir);
+  try { if (!fs.statSync(dir).isDirectory()) dir = path.dirname(dir); } catch { return Promise.resolve(null); }
+  if (!rootCache.has(dir)) rootCache.set(dir, sh('git', ['rev-parse', '--show-toplevel'], dir, 5000));
+  return rootCache.get(dir);
+}
+// split a shell command into steps, following `cd` so each step knows its folder
+function bashSteps(cmd, cwd) {
+  const out = []; let dir = cwd;
+  for (const raw of cmd.split(/&&|\|\||;|\n|\|/)) {
+    const seg = raw.trim().replace(/^\(+/, ''); if (!seg) continue;
+    const cd = seg.match(/^cd\s+("[^"]+"|'[^']+'|\S+)/);
+    if (cd) { dir = path.resolve(dir || '/', expand(unq(cd[1]))); out.push({ dir, write: false }); continue; }
+    const gc = seg.match(/^git\s+-C\s+("[^"]+"|'[^']+'|\S+)/);
+    const at = gc ? path.resolve(dir || '/', expand(unq(gc[1]))) : dir;
+    if (GIT_WRITE.test(seg)) out.push({ dir: at, write: true });
+    else if (gc) out.push({ dir: at, write: false });
+    for (const m of seg.matchAll(/(?:^|[\s"'=])((?:~|\/Users)\/[^\s"';|&)<>]+)/g)) out.push({ dir: expand(m[1]), write: false });
+  }
+  return out;
+}
+// incremental scan: each file is read once, then only its new bytes
+const scans = new Map(); // file -> { offset, carry, dirs: Map(dir -> {edits, writes, looks, last}), lastCwd, lastBranch }
+let seq = 0;
+function scanFile(f) {
+  let st; try { st = fs.statSync(f); } catch { return null; }
+  let s = scans.get(f);
+  if (!s || st.size < s.offset) { s = { offset: 0, carry: '', dirs: new Map(), lastCwd: '', lastBranch: '' }; scans.set(f, s); }
+  if (st.size === s.offset) return s;
+  const fd = fs.openSync(f, 'r'), CH = 4 << 20, buf = Buffer.alloc(CH);
+  const add = (dir, k) => { if (!dir) return; const r = s.dirs.get(dir) || { edits: 0, writes: 0, looks: 0, last: 0 }; r[k]++; r.last = ++seq; s.dirs.set(dir, r); };
+  try {
+    while (s.offset < st.size) {
+      const n = fs.readSync(fd, buf, 0, Math.min(CH, st.size - s.offset), s.offset); if (!n) break;
+      s.offset += n;
+      const lines = (s.carry + buf.toString('utf8', 0, n)).split('\n'); s.carry = lines.pop();
+      for (const line of lines) {
+        const hasTool = line.includes('"tool_use"');
+        if (!hasTool && !line.includes('"gitBranch"')) continue;
+        if (!hasTool) { const c = line.match(/"cwd":"((?:[^"\\]|\\.)*)"/), b = line.match(/"gitBranch":"([^"]*)"/); if (c) { s.lastCwd = JSON.parse('"' + c[1] + '"'); s.lastBranch = b && b[1] !== 'HEAD' ? b[1] : ''; } continue; }
+        let e; try { e = JSON.parse(line); } catch { continue; }
+        if (e.cwd) { s.lastCwd = e.cwd; s.lastBranch = e.gitBranch && e.gitBranch !== 'HEAD' ? e.gitBranch : ''; }
+        if (e.type !== 'assistant' || !Array.isArray(e.message?.content)) continue;
+        const cwd = e.cwd || s.lastCwd || '/', abs = (p) => path.resolve(cwd, expand(String(p)));
+        for (const b of e.message.content) {
+          if (b.type !== 'tool_use' || !b.input) continue;
+          if (EDIT.has(b.name)) { const p = b.input.file_path || b.input.notebook_path; if (p) add(path.dirname(abs(p)), 'edits'); }
+          else if (LOOK.has(b.name)) { const p = b.input.file_path || b.input.path; add(p ? path.dirname(abs(p)) : cwd, 'looks'); }
+          else if (b.name === 'Bash' && typeof b.input.command === 'string') for (const x of bashSteps(b.input.command, cwd)) add(x.dir, x.write ? 'writes' : 'looks');
+        }
+      }
+    }
+  } finally { fs.closeSync(fd); }
+  return s;
+}
+function subagentFiles(f) {
+  const dir = path.join(f.slice(0, -'.jsonl'.length), 'subagents');
+  try { return fs.readdirSync(dir).filter((x) => x.endsWith('.jsonl')).map((x) => path.join(dir, x)); } catch { return []; }
+}
+async function scanWork(projectsDir, id) {
+  const f = sessionFile(projectsDir, id); if (!f) return [];
+  const main = scanFile(f); if (!main) return [];
+  const all = [main, ...subagentFiles(f).map(scanFile).filter(Boolean)];
+  const repos = new Map();
+  for (const s of all) for (const [dir, v] of s.dirs) {
+    const root = await repoRoot(dir); if (!root || root === HOME) continue;
+    const r = repos.get(root) || { root, edits: 0, writes: 0, looks: 0, last: 0 };
+    r.edits += v.edits; r.writes += v.writes; r.looks += v.looks; r.last = Math.max(r.last, v.last);
+    repos.set(root, r);
+  }
+  const lastRoot = main.lastCwd ? await repoRoot(main.lastCwd) : null;
+  const worked = (r) => r.edits + r.writes;
+  return [...repos.values()].map((r) => ({ ...r, worked: worked(r) > 0, branch: r.root === lastRoot ? main.lastBranch : '' }))
+    .sort((a, b) => worked(b) - worked(a) || b.last - a.last);
+}
+// git status of the repo the chat worked in most, the other repos it worked in, and the ones it only looked at
+export async function workStatus(projectsDir, { sessionId }, maxAge = 90000) {
+  const repos = await scanWork(projectsDir, sessionId).catch(() => []);
+  if (!repos.length) return { none: true };
+  const worked = repos.filter((r) => r.worked), looked = repos.filter((r) => !r.worked).map((r) => ({ root: r.root }));
+  if (!worked.length) return { root: looked[0].root, lookedOnly: true, others: [], looked: looked.slice(1) };
+  const [main, ...rest] = worked;
+  const st = (await gitStatus({ cwd: main.root, branch: main.branch }, maxAge)) || {};
+  const others = await Promise.all(rest.map(async (r) => ({ root: r.root, edits: r.edits, branch: r.branch || (await sh('git', ['branch', '--show-current'], r.root, 5000)) || '' })));
+  return { ...st, root: main.root, edits: main.edits, others, looked };
+}

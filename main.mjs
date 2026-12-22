@@ -17,7 +17,7 @@ import { createRequire } from 'node:module';
 import QRCode from 'qrcode';
 import { listDevices, frame as deviceFrame, input as deviceInput, openSimulatorApp } from './devices.mjs';
 import { createRemote, lanAddresses, tailscaleInfo } from './remote.mjs';
-import { question as cardQuestion, gitStatus } from './insight.mjs';
+import { question as cardQuestion, gitStatus, workStatus } from './insight.mjs';
 import { windowFor, gather as gatherDay, prompt as dailyPrompt } from './daily.mjs';
 import { startSync, setWatched, busyCards } from './sync.mjs';
 import { planLimits, tokenUsage } from './usage.mjs';
@@ -432,7 +432,10 @@ function ipc() {
     return true;
   });
   handle('cards:insight', (ids) => Object.fromEntries((ids || []).map((id) => { try { return [id, cardQuestion(path.join(CLAUDE_HOME, 'projects'), id)]; } catch { return [id, null]; } })));
-  handle('git:status', async (list) => Object.fromEntries(await Promise.all((list || []).map(async (x) => [x.cwd + '|' + (x.branch || ''), await gitStatus(x, x.fresh ? 0 : 90000).catch(() => null)]))));
+  // chats with a session: status of the repos they really work in (key 's:<id>'); otherwise the card's folder (key 'cwd|branch')
+  handle('git:status', async (list) => Object.fromEntries(await Promise.all((list || []).map(async (x) => x.sessionId
+    ? ['s:' + x.sessionId, await workStatus(path.join(CLAUDE_HOME, 'projects'), x, x.fresh ? 0 : 90000).catch(() => null)]
+    : [x.cwd + '|' + (x.branch || ''), await gitStatus(x, x.fresh ? 0 : 90000).catch(() => null)]))));
   // daily sync: gather the day, let Claude write the stand-up, stream it to whoever asked
   handle('daily:run', async ({ which = 'yesterday', scope = 'all', lang = 'en', reqId } = {}) => {
     const w = windowFor(which);
