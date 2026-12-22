@@ -761,6 +761,7 @@ body.resizing .resizer.active { pointer-events: auto; }
 @keyframes talkPulse { 50% { transform: scale(1.18); } }
 .msg.assistant { position: relative; }
 .msg.assistant .say { position: absolute; top: 4px; right: 4px; opacity: 0; border: 0; background: var(--card); border-radius: 6px; width: 24px; height: 24px; cursor: pointer; color: var(--muted); display: grid; place-items: center; }
+.msg.assistant .say.copy { right: 32px; }
 .msg.assistant:hover .say, .msg.assistant .say.on { opacity: 1; } .msg.assistant .say.on { color: var(--accent); }
 .msg.assistant .say svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; }
 .chg-file .cst { position: static; flex: none; }
@@ -913,3 +914,14 @@ body.resizing .resizer.active { pointer-events: auto; }
 .switch.off { opacity: .4; }
 .icon-play { width: 28px; height: 28px; padding: 0; justify-content: center; font-size: 10px; }
 #nVolume { width: 180px; accent-color: var(--accent); }
+
+/* hover copy on your own messages (left of the bubble, like Claude) */
+.msg.user { position: relative; }
+.msg.user .say.copy { position: absolute; top: 50%; right: calc(100% + 6px); transform: translateY(-50%); opacity: 0; border: 0; background: none; border-radius: 6px; width: 24px; height: 24px; cursor: pointer; color: var(--muted); display: grid; place-items: center; }
+.msg.user:hover .say.copy { opacity: 1; }
+.msg.user .say.copy:hover, .msg.assistant .say.copy:hover { color: var(--ink); }
+.msg .say.copy svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+/* Claude's thinking: collapsed by default */
+.tool.thinking summary b { font-weight: 500; color: var(--muted); font-style: italic; }
+.tool.thinking .think-body { margin: 0 10px 8px; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+.tool.thinking .think-body p { margin: 0 0 6px; }

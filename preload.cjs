@@ -17,6 +17,9 @@ contextBridge.exposeInMainWorld('board', {
   pickFolder: call('folder:pick'),
   pickFiles: call('files:pick'),
   openExternal: call('open:external'),
+  ctxInfo: (info) => ipcRenderer.sendSync('ctx:info', info), // sync so it lands before the right-click menu is built
+  onCtxOpenImage: on('ctx:openImage'),
+  onCtxSelectMessage: on('ctx:selectMessage'),
   openFolder: call('open:folder'),
   readImage: call('file:image'),
   homeDir: call('home:dir'),

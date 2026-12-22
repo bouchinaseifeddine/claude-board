@@ -1,6 +1,6 @@
 // Claude Board — main process.
 // Runs Claude Code chats through the Claude Agent SDK with the user's own `claude` CLI and logins.
-import { app, BrowserWindow, ipcMain, dialog, shell, systemPreferences, nativeTheme, Tray, Menu, nativeImage, Notification, safeStorage, powerSaveBlocker, powerMonitor } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, systemPreferences, nativeTheme, Tray, Menu, nativeImage, Notification, safeStorage, powerSaveBlocker, powerMonitor, clipboard } from 'electron';
 import { query, listSessions, getSessionMessages, renameSession, getSessionInfo } from '@anthropic-ai/claude-agent-sdk';
 import { pickModel, MODEL_NAMES } from './pick.mjs';
 import { changes as listChanges, touchedFiles, keep as keepFile, undo as undoFile } from './changes.mjs';
@@ -921,6 +921,59 @@ function fireSchedule(c) {
   startRun(target.id, text).catch((e) => send('chat:event', { cardId: target.id, m: { type: 'app_error', message: 'Scheduled run could not start: ' + String(e?.message || e) } }));
 }
 
+// ---------- right-click menu ----------
+// The same native menu the Claude desktop app shows: link, image, selection and text-field items, spelling fixes.
+// The page tells us what sits under the pointer (file links, code blocks, messages) just before this fires.
+let ctxInfo = {};
+ipcMain.on('ctx:info', (e, info) => { ctxInfo = info && typeof info === 'object' ? info : {}; e.returnValue = true; });
+function contextMenu(p) {
+  const wc = win.webContents, info = ctxInfo; ctxInfo = {};
+  const items = [], sep = () => items.length && items[items.length - 1].type !== 'separator' && items.push({ type: 'separator' });
+  const sel = (p.selectionText || '').trim(), short = sel.length > 24 ? sel.slice(0, 23) + '…' : sel;
+  if (p.isEditable && p.misspelledWord) {
+    for (const w of p.dictionarySuggestions.slice(0, 5)) items.push({ label: w, click: () => wc.replaceMisspelling(w) });
+    if (!p.dictionarySuggestions.length) items.push({ label: 'No Guesses Found', enabled: false });
+    items.push({ label: 'Learn Spelling', click: () => wc.session.addWordToSpellCheckerDictionary(p.misspelledWord) });
+    sep();
+  }
+  const web = /^https?:\/\//i.test(p.linkURL || '') && !info.file ? p.linkURL : null;
+  if (web) {
+    items.push({ label: 'Open Link', click: () => shell.openExternal(web) }, { label: 'Copy Link', click: () => clipboard.writeText(web) });
+    sep();
+  }
+  if (info.file) {
+    const f = path.resolve(String(info.file).replace(/^~(?=\/|$)/, HOME)), there = fs.existsSync(f);
+    items.push({ label: 'Open', enabled: there, click: () => shell.openPath(f) }, { label: 'Reveal in Finder', enabled: there, click: () => shell.showItemInFolder(f) }, { label: 'Copy Path', click: () => clipboard.writeText(f) });
+    sep();
+  }
+  if (p.mediaType === 'image' && p.srcURL) {
+    items.push({ label: 'Open Image', click: () => wc.send('ctx:openImage', p.srcURL) }, { label: 'Copy Image', click: () => wc.copyImageAt(p.x, p.y) },
+      { label: 'Save Image As…', click: () => wc.downloadURL(p.srcURL) });
+    if (/^https?:/i.test(p.srcURL)) items.push({ label: 'Copy Image Address', click: () => clipboard.writeText(p.srcURL) });
+    sep();
+  }
+  if (sel && !p.isEditable) {
+    if (process.platform === 'darwin') items.push({ label: `Look Up “${short}”`, click: () => wc.showDefinitionForSelection() });
+    items.push({ label: `Search with Google for “${short}”`, click: () => shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(sel)) });
+    sep();
+  }
+  if (p.isEditable) {
+    const f = p.editFlags;
+    items.push({ role: 'undo', enabled: f.canUndo }, { role: 'redo', enabled: f.canRedo }, { type: 'separator' },
+      { role: 'cut', enabled: f.canCut && !!sel }, { role: 'copy', enabled: f.canCopy && !!sel }, { role: 'paste', enabled: f.canPaste },
+      { role: 'pasteAndMatchStyle', enabled: f.canPaste }, { role: 'selectAll', enabled: f.canSelectAll });
+    sep();
+  } else if (sel) { items.push({ role: 'copy' }); sep(); }
+  if (info.code) { items.push({ label: 'Copy Code', click: () => clipboard.writeText(info.code) }); }
+  if (info.tool) { items.push({ label: 'Copy Tool Details', click: () => clipboard.writeText(info.tool) }); }
+  if (info.message) { items.push({ label: 'Copy Message', click: () => clipboard.writeText(info.message) }); }
+  if (info.tool && !info.message) sep();
+  if (info.code || info.message) { items.push({ label: 'Select Message Text', click: () => wc.send('ctx:selectMessage') }); sep(); }
+  if (!app.isPackaged || process.env.CB_DEBUG) items.push({ label: 'Inspect Element', click: () => wc.inspectElement(p.x, p.y) });
+  while (items.length && items[items.length - 1].type === 'separator') items.pop();
+  if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
+}
+
 // ---------- window ----------
 function createWindow() {
   win = new BrowserWindow({
@@ -931,7 +984,9 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // the page never navigates away; a plain web link anywhere opens in the browser, like in Claude
+  win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); if (/^https?:\/\//.test(url)) shell.openExternal(url); });
+  win.webContents.on('context-menu', (_e, params) => contextMenu(params));
   if (process.env.CB_DEBUG) win.webContents.on('console-message', (e) => console.log('RENDERER', e.level, e.message, e.lineNumber));
   // test only: replay a made-up conversation into one card
   if (process.env.CB_SHOT && process.env.CB_FAKE_EVENTS) win.webContents.once('did-finish-load', () => setTimeout(() => {

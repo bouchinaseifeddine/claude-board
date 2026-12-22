@@ -2,6 +2,32 @@
 const api = window.board;
 const $ = (s) => document.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+// every model version Claude Code can run, by family; "Latest" follows Claude Code's own default for that family
+// (model list as of Nov 2026: update here when Anthropic ships a new one)
+const MODEL_FAMILIES = [
+  ['Fable', [['claude-fable-5-2', 'Fable 5.2'], ['claude-fable-5-1', 'Fable 5.1'], ['claude-fable-5', 'Fable 5']]],
+  ['Opus', [['opus', 'Opus (latest)'], ['claude-opus-5-5', 'Opus 5.5'], ['claude-opus-5', 'Opus 5'], ['claude-opus-4-8', 'Opus 4.8'], ['claude-opus-4-7', 'Opus 4.7'], ['claude-opus-4-6', 'Opus 4.6']]],
+  ['Sonnet', [['sonnet', 'Sonnet (latest)'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-sonnet-5', 'Sonnet 5'], ['claude-sonnet-4-6', 'Sonnet 4.6']]],
+  ['Haiku', [['haiku', 'Haiku (latest)'], ['claude-haiku-5-5', 'Haiku 5.5'], ['claude-haiku-4-5', 'Haiku 4.5']]],
+  ['Mythos (verified organizations only)', [['claude-mythos-5-2', 'Mythos 5.2'], ['claude-mythos-5-1', 'Mythos 5.1']]],
+];
+const modelName = (v) => MODEL_FAMILIES.flatMap((f) => f[1]).find((m) => m[0] === v)?.[1] || v;
+// replace the plain Opus/Sonnet/Haiku entries with the grouped list, keeping the special entries around it
+for (const sel of [document.getElementById('sModel'), document.getElementById('chatModel')]) {
+  if (!sel) continue;
+  [...sel.options].filter((o) => ['opus', 'sonnet', 'haiku'].includes(o.value)).forEach((o) => o.remove());
+  const before = sel.querySelector('option[value="default"]');
+  for (const [fam, list] of MODEL_FAMILIES) {
+    const g = document.createElement('optgroup'); g.label = fam;
+    for (const [v, label] of list) g.append(new Option(label, v));
+    sel.insertBefore(g, before);
+  }
+}
+// show a saved model even if it is not in the list (an older or newer version)
+function selectModel(sel, v) {
+  sel.value = v;
+  if (sel.value !== v && v) { sel.querySelector('option[data-custom]')?.remove(); const o = new Option(modelName(v), v); o.dataset.custom = '1'; sel.insertBefore(o, sel.querySelector('option[value="default"]')); sel.value = v; }
+}
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => 'c_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const base = (p) => (p || '').split('/').filter(Boolean).pop() || 'Home';
@@ -593,7 +619,7 @@ function fillPeek(card) {
   $('#chatRepo').disabled = !!card.sessionId;
   $('#chatRepo').title = card.sessionId ? 'A started chat stays in its folder.' : '';
   $('#chatMode').value = card.mode || B.settings.mode;
-  $('#chatModel').value = card.model || '';
+  selectModel($('#chatModel'), card.model || '');
   $('#chatBranch').innerHTML = [
     `<span class="chip" title="${esc(card.cwd)}">${ICON.folder}${esc(card.cwd ? card.cwd.replace(/^\/Users\/[^/]+/, '~') : 'Home')}</span>`,
     s?.branch && s.branch !== 'HEAD' ? `<span class="chip">${ICON.branch}${esc(s.branch)}</span>` : '',
@@ -640,10 +666,15 @@ function renderMessage(m) {
     if (isNoise(text) && !imgs.length) return;
     const d = document.createElement('div'); d.className = 'msg user';
     for (const im of imgs) { const i = document.createElement('img'); i.src = `data:${im.source.media_type};base64,${im.source.data}`; d.append(i); }
-    d.append(document.createTextNode(text)); append(d);
+    d.append(document.createTextNode(text)); d.dataset.raw = text; addCopy(d); append(d);
   } else if (m.type === 'assistant') {
     for (const b of msg.content || []) {
       if (b.type === 'text' && b.text?.trim()) { const d = document.createElement('div'); d.className = 'msg assistant'; d.innerHTML = md(b.text); d.dataset.raw = b.text; hydrateImages(d); addSay(d); append(d); }
+      else if (b.type === 'thinking' && b.thinking?.trim()) {
+        const det = document.createElement('details'); det.className = 'tool thinking';
+        det.innerHTML = `<summary><b>Thinking</b>${esc(b.thinking.trim().split('\n')[0].replace(/[*_`#>]+/g, '').slice(0, 110))}</summary><div class="think-body">${md(b.thinking)}</div>`;
+        append(det);
+      }
       else if (b.type === 'tool_use') {
         const det = document.createElement('details'); det.className = 'tool';
         det.innerHTML = `<summary><b>${esc(toolLabel(b.name))}</b>${esc(toolSummary(b.name, b.input))}</summary><pre>${esc(JSON.stringify(b.input, null, 2).slice(0, 4000))}</pre>`;
@@ -798,7 +829,7 @@ async function sendMessage(text) {
   const d = document.createElement('div'); d.className = 'msg user';
   for (const a of attachments) if (a.kind === 'image') { const i = document.createElement('img'); i.src = a.url; d.append(i); }
   if (files.length) { const f = document.createElement('div'); f.className = 'files'; f.innerHTML = files.map((p) => `<span class="chip">${ICON.file}${esc(base(p))}</span>`).join(''); d.append(f); }
-  d.append(document.createTextNode(text)); append(d); box.scrollTop = 1e9;
+  d.append(document.createTextNode(text)); d.dataset.raw = text; addCopy(d); append(d); box.scrollTop = 1e9;
   $('#input').value = ''; attachments = []; renderAttachments();
   clearTimeout(saveT); await api.save(B); render();
   try { await api.send({ cardId: card.id, text: full, images: imgs, mode: $('#chatMode').value }); showTyping(); }
@@ -834,18 +865,37 @@ $('#chatTitle').ondblclick = () => editInline($('#chatTitle'), (v) => {
 $('#messages').onclick = (e) => {
   const a = e.target.closest('a[data-ext]'); if (a) { e.preventDefault(); api.openExternal(a.href); return; }
   const f = e.target.closest('a[data-file]');
-  if (f) {
-    e.preventDefault();
-    const raw = f.dataset.file.replace(/&amp;/g, '&').replace(/(:\d+)+$/, '').replace(/#L?\d+.*$/, '');
-    const full = raw.startsWith('/') || raw.startsWith('~') ? raw : (cardById(openId)?.cwd || '') + '/' + raw.replace(/^\.\//, '');
-    api.openFolder(full.replace(/^~/, HOME_DIR || '~')); return;
-  }
+  if (f) { e.preventDefault(); api.openFolder(filePathOf(f)); return; }
   const cp = e.target.closest('.code-copy');
   if (cp) { navigator.clipboard.writeText(cp.parentElement.querySelector('code').textContent); cp.textContent = 'Copied'; setTimeout(() => (cp.textContent = 'Copy'), 1200); return; }
   const im = e.target.closest('img.shot, img.md-img, .msg.user img');
   if (im?.src) { $('#imgViewImg').src = im.src; $('#imgView').showModal(); }
 };
 $('#imgView').onclick = () => $('#imgView').close();
+// a file link in a reply, as a full path (line numbers dropped)
+function filePathOf(a) {
+  const raw = a.dataset.file.replace(/&amp;/g, '&').replace(/(:\d+)+$/, '').replace(/#L?\d+.*$/, '');
+  const full = raw.startsWith('/') || raw.startsWith('~') ? raw : (cardById(openId)?.cwd || '') + '/' + raw.replace(/^\.\//, '');
+  return full.replace(/^~/, HOME_DIR || '~');
+}
+// right-click: the native menu is built in the main process; tell it about the things only the page knows
+let ctxMsg = null;
+document.addEventListener('contextmenu', (e) => {
+  const t = e.target instanceof Element ? e.target : e.target.parentElement, info = {};
+  const f = t?.closest('#messages a[data-file]'); if (f) info.file = filePathOf(f);
+  const code = t?.closest('#messages .code-block'); if (code) info.code = code.querySelector('code').textContent;
+  const tool = t?.closest('#messages details.tool:not(.thinking)'); if (tool) info.tool = [...tool.querySelectorAll('pre')].map((x) => x.textContent).join('\n\n');
+  const think = t?.closest('#messages details.thinking'); if (think) info.message = think.querySelector('.think-body').innerText;
+  ctxMsg = t?.closest('#messages .msg') || null;
+  if (ctxMsg) info.message = msgText(ctxMsg);
+  api.ctxInfo(info);
+});
+function msgText(el) {
+  if (el.dataset.raw) return el.dataset.raw;
+  const c = el.cloneNode(true); c.querySelectorAll('button, img').forEach((x) => x.remove()); return c.innerText.trim();
+}
+api.onCtxOpenImage((src) => { $('#imgViewImg').src = src; $('#imgView').showModal(); });
+api.onCtxSelectMessage(() => { if (!ctxMsg?.isConnected) return; const r = document.createRange(); r.selectNodeContents(ctxMsg); getSelection().removeAllRanges(); getSelection().addRange(r); });
 api.homeDir().then((h) => (HOME_DIR = h || '')).catch(() => {});
 
 // attachments: button, drop and paste
@@ -1371,7 +1421,7 @@ function drawSettings() {
   $$('#sDensity button').forEach((b) => b.classList.toggle('on', b.dataset.v === s.density));
   $('#sAccent').innerHTML = ACCENTS.map((c) => `<button type="button" class="swatch${c === s.accent ? ' on' : ''}" style="background:${c}" data-c="${c}" aria-label="Accent ${c}"></button>`).join('');
   $$('#sAccent .swatch').forEach((b) => (b.onclick = () => { s.accent = b.dataset.c; applyAppearance(); persist(); drawSettings(); }));
-  $('#sMode').value = s.mode; $('#sAuto').checked = !!s.autoMove; $('#sTicketSync').checked = !!s.ticketSync; $('#sModel').value = s.model || 'auto';
+  $('#sMode').value = s.mode; $('#sAuto').checked = !!s.autoMove; $('#sTicketSync').checked = !!s.ticketSync; selectModel($('#sModel'), s.model || 'auto');
   $('#sMenuBar').checked = s.menuBar !== false; $('#sHideDock').checked = !!s.hideDock; $('#sNotify').checked = s.notify !== false; $('#sSounds').checked = s.sounds !== false;
   $$('#sSummary button').forEach((b) => b.classList.toggle('on', b.dataset.v === (s.summary === 'off' ? 'off' : 'tap')));
   $('#sDaily').checked = s.dailyReminder !== false; $('#sBrowser').checked = s.browser !== false; $('#sUsageWarn').checked = s.usageWarn !== false;
@@ -1512,7 +1562,7 @@ async function quickSend(card, text) {
   try {
     await api.send({ cardId: card.id, text, images: [], mode: card.mode || B.settings.mode });
     toast(`Sent to "${card.title}"`);
-    if (openId === card.id) { const d = document.createElement('div'); d.className = 'msg user'; d.textContent = text; append(d); showTyping(); drawQuick(card); }
+    if (openId === card.id) { const d = document.createElement('div'); d.className = 'msg user'; d.textContent = text; d.dataset.raw = text; addCopy(d); append(d); showTyping(); drawQuick(card); }
   } catch (e) { if (card.sessionId) answered.delete(card.sessionId); toast(cleanErr(e)); }
   render();
 }
@@ -2119,7 +2169,15 @@ function speak(text, done) {
   u.onend = u.onerror = () => { talk.speaking = false; $('#talk').classList.remove('speaking'); $$('.say.on').forEach((b) => b.classList.remove('on')); done?.(); };
   speechSynthesis.speak(u);
 }
+const COPY_ICON = '<svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg>';
+const CHECK_ICON = '<svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>';
+function addCopy(el) {
+  const c = document.createElement('button'); c.type = 'button'; c.className = 'say copy'; c.title = 'Copy'; c.innerHTML = COPY_ICON;
+  c.onclick = (e) => { e.stopPropagation(); navigator.clipboard.writeText(msgText(el)); c.innerHTML = CHECK_ICON; c.title = 'Copied'; setTimeout(() => { c.innerHTML = COPY_ICON; c.title = 'Copy'; }, 1500); };
+  el.append(c);
+}
 function addSay(el) {
+  addCopy(el);
   const b = document.createElement('button'); b.type = 'button'; b.className = 'say'; b.title = 'Read aloud'; b.innerHTML = SPEAK_ICON;
   b.onclick = (e) => { e.stopPropagation(); if (b.classList.contains('on')) { speechSynthesis.cancel(); return; } $$('.say.on').forEach((x) => x.classList.remove('on')); b.classList.add('on'); speak(el.dataset.raw || el.innerText); };
   el.append(b);
