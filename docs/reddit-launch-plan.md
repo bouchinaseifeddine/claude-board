@@ -159,3 +159,13 @@ I built it, and I use it every day. Not affiliated with Anthropic.
 
 First comment to keep ready (privacy, people will ask):
 > Privacy details: chats go to Anthropic through Claude Code, same as always. Summaries and the daily sync are small extra Claude calls on your plan. Voice runs locally (whisper.cpp). Phone access is off by default; when on, it's a token-protected server on your Mac. Plain HTTP on home Wi-Fi, encrypted over Tailscale. Code is all in the repo if you want to check.
+
+## 10. Activity log
+
+Account: u/BouchinaSeifeddine (4 years old, 1 karma, no history before 15 Dec 2026).
+r/ClaudeCode rules that matter: project shares go in the Weekly Showcase Thread; a standalone post must be detailed (what, how Claude Code was used, what you learned); no repeated promotion; Bot Bouncer is installed.
+
+| Date (UTC) | Where | What |
+|---|---|---|
+| 15 Dec ~08:50 | r/ClaudeCode, "Claude's review said HIGH. Claude Code said no and merged it." | Helpful answer: deny `gh pr merge` in .claude/settings.json, CLAUDE.md rule, deny Read on secrets. No link. |
+| 15 Dec ~09:00 | r/ClaudeCode, Weekly Showcase Thread | Claude Board entry: what, why, how Claude Code helped, the whisper "thanks for watching" surprise, repo link, "I built it". |
