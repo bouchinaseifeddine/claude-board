@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { homeDir, samePath, gitBashToWin } from './platform.mjs';
 
 const sh = (bin, args, cwd, timeout = 20000) => new Promise((resolve) =>
   execFile(bin, args, { cwd, timeout, maxBuffer: 16e6 }, (err, out) => resolve(err ? null : String(out).trim())));
@@ -118,8 +119,9 @@ const EDIT = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const LOOK = new Set(['Read', 'Grep', 'Glob', 'LS']);
 // commands that change this repo's branch or history (not `merge-base`, `tag -l`, `worktree add` = another folder, or `mr merge --repo …`)
 const GIT_WRITE = /^git\s+(?:-C\s+\S+\s+)?(?:commit|push|checkout|switch|merge|rebase|cherry-pick|reset|revert|am)(?=\s|$)|^(?:glab\s+mr|gh\s+pr)\s+create(?=\s|$)/;
-const HOME = process.env.HOME || '';
-const expand = (p) => (p.startsWith('~/') ? path.join(HOME, p.slice(2)) : p);
+const HOME = homeDir();
+const expand = (p) => (/^~[\\/]/.test(p) ? path.join(HOME, p.slice(2)) : p);
+const ABS_PATH = /(?:^|[\s"'=])((?:~|\/Users|\/home|[A-Za-z]:)[\\/][^\s"';|&)<>]+)/g;
 const unq = (p) => p.replace(/^['"]|['"]$/g, '');
 const rootCache = new Map();
 function repoRoot(p) {
@@ -130,17 +132,17 @@ function repoRoot(p) {
   return rootCache.get(dir);
 }
 // split a shell command into steps, following `cd` so each step knows its folder
-function bashSteps(cmd, cwd) {
+export function bashSteps(cmd, cwd) {
   const out = []; let dir = cwd;
   for (const raw of cmd.split(/&&|\|\||;|\n|\|/)) {
     const seg = raw.trim().replace(/^\(+/, ''); if (!seg) continue;
     const cd = seg.match(/^cd\s+("[^"]+"|'[^']+'|\S+)/);
-    if (cd) { dir = path.resolve(dir || '/', expand(unq(cd[1]))); out.push({ dir, write: false }); continue; }
+    if (cd) { dir = path.resolve(dir || path.parse(process.cwd()).root, gitBashToWin(expand(unq(cd[1])))); out.push({ dir, write: false }); continue; }
     const gc = seg.match(/^git\s+-C\s+("[^"]+"|'[^']+'|\S+)/);
-    const at = gc ? path.resolve(dir || '/', expand(unq(gc[1]))) : dir;
+    const at = gc ? path.resolve(dir || path.parse(process.cwd()).root, gitBashToWin(expand(unq(gc[1])))) : dir;
     if (GIT_WRITE.test(seg)) out.push({ dir: at, write: true });
     else if (gc) out.push({ dir: at, write: false });
-    for (const m of seg.matchAll(/(?:^|[\s"'=])((?:~|\/Users)\/[^\s"';|&)<>]+)/g)) out.push({ dir: expand(m[1]), write: false });
+    for (const m of seg.matchAll(ABS_PATH)) out.push({ dir: gitBashToWin(expand(m[1])), write: false });
   }
   return out;
 }
@@ -166,7 +168,7 @@ function scanFile(f) {
         let e; try { e = JSON.parse(line); } catch { continue; }
         if (e.cwd) { s.lastCwd = e.cwd; s.lastBranch = e.gitBranch && e.gitBranch !== 'HEAD' ? e.gitBranch : ''; }
         if (e.type !== 'assistant' || !Array.isArray(e.message?.content)) continue;
-        const cwd = e.cwd || s.lastCwd || '/', abs = (p) => path.resolve(cwd, expand(String(p)));
+        const cwd = e.cwd || s.lastCwd || path.parse(process.cwd()).root, abs = (p) => path.resolve(cwd, expand(String(p)));
         for (const b of e.message.content) {
           if (b.type !== 'tool_use' || !b.input) continue;
           if (EDIT.has(b.name)) { const p = b.input.file_path || b.input.notebook_path; if (p) add(path.dirname(abs(p)), 'edits'); }
@@ -188,7 +190,7 @@ async function scanWork(projectsDir, id) {
   const all = [main, ...subagentFiles(f).map(scanFile).filter(Boolean)];
   const repos = new Map();
   for (const s of all) for (const [dir, v] of s.dirs) {
-    const root = await repoRoot(dir); if (!root || root === HOME) continue;
+    const root = await repoRoot(dir); if (!root || samePath(root, HOME)) continue;
     const r = repos.get(root) || { root, edits: 0, writes: 0, looks: 0, last: 0 };
     r.edits += v.edits; r.writes += v.writes; r.looks += v.looks; r.last = Math.max(r.last, v.last);
     repos.set(root, r);

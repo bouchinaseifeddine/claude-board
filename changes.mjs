@@ -3,6 +3,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { homeDir } from './platform.mjs';
 
 const git = (cwd, args, max = 8 * 1024 * 1024) => new Promise((res, rej) => execFile('git', args, { cwd, maxBuffer: max, timeout: 15000 }, (e, out, err) => e && e.code !== 1 ? rej(new Error(String(err || e.message).trim())) : res(String(out))));
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -11,7 +12,7 @@ const MAX_DIFF = 200000;
 export function touchedFiles(messages, cwd) {
   const out = new Set();
   for (const m of messages) if (m.type === 'assistant') for (const b of m.message?.content || [])
-    if (b.type === 'tool_use' && EDIT_TOOLS.has(b.name)) { const f = b.input?.file_path || b.input?.notebook_path; if (f) out.add(path.resolve(cwd || '/', f)); }
+    if (b.type === 'tool_use' && EDIT_TOOLS.has(b.name)) { const f = b.input?.file_path || b.input?.notebook_path; if (f) out.add(path.resolve(cwd || path.parse(process.cwd()).root, f)); }
   return [...out];
 }
 const roots = new Map();
@@ -26,7 +27,7 @@ export async function changes(messages, cwd) {
   const list = [];
   for (const file of touchedFiles(messages, cwd)) {
     const root = await rootOf(file), exists = fs.existsSync(file);
-    if (!root) { if (exists) list.push({ file, rel: file.replace(os.homedir(), '~'), root: null, status: 'outside', kept: false, adds: 0, dels: 0, diff: '' }); continue; } // temp files that are gone: nothing to review
+    if (!root) { if (exists) list.push({ file, rel: file.replace(homeDir(), '~'), root: null, status: 'outside', kept: false, adds: 0, dels: 0, diff: '' }); continue; } // temp files that are gone: nothing to review
     const rel = path.relative(root, file);
     const st = (await git(root, ['status', '--porcelain', '--', rel]).catch(() => '')).slice(0, 2);
     let diff = '', status;

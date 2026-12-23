@@ -2,7 +2,33 @@
 const api = window.board;
 // OS differences live in platform.mjs (main process); the renderer gets a plain object
 let PLATFORM = { platform: '', arch: '', labels: {} };
-api.platformInfo().then((p) => { PLATFORM = p; document.documentElement.dataset.platform = p.platform; }).catch(() => {});
+api.platformInfo().then((p) => { PLATFORM = p; document.documentElement.dataset.platform = p.platform; localizeForPlatform(); }).catch(() => {});
+// Wording is written for the Mac. On Windows/Linux the same text is rewritten from PLATFORM.labels (Mac text stays untouched).
+const oneUp = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+function platformText(t) {
+  const L = PLATFORM.labels || {}; if (PLATFORM.platform === 'darwin' || !L.fileManager) return t;
+  const mod = L.modKey;
+  return t.replace(/⌘⇧Space/g, `${mod}+Shift+Space`).replace(/⌘([A-Z,])/g, `${mod}+$1`).replace(/⌘/g, mod)
+    .replace(/Reveal in Finder/g, `Reveal in ${L.fileManager}`).replace(/\bFinder\b/g, L.fileManager)
+    .replace(/\bthe Trash\b/g, `the ${L.trash}`).replace(/\bTrash\b/g, L.trash)
+    .replace(/\bthis Mac\b/g, `this ${L.device}`).replace(/\byour Mac\b/g, `your ${L.device}`).replace(/\bthe Mac\b/g, `the ${L.device}`).replace(/\bYour Mac\b/g, `Your ${L.device}`)
+    .replace(/\ba MacBook\b/g, 'a laptop').replace(/Get Tailscale for Mac/g, 'Get Tailscale')
+    .replace(/Menu bar icon/g, `${oneUp(L.trayName)} icon`).replace(/Menu bar and/g, `${oneUp(L.trayName)} and`).replace(/\bmenu bar\b/g, L.trayName)
+    .replace(/macOS keychain/g, 'system keychain').replace(/Follow macOS/g, 'Follow the system').replace(/macOS banners/g, 'System notifications').replace(/System Settings → Notifications/g, 'your system notification settings');
+}
+function localizeNode(n) {
+  if (n.nodeType === 3) { const t = platformText(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; return; }
+  if (n.nodeType !== 1) return;
+  for (const a of ['title', 'placeholder', 'aria-label']) { const v = n.getAttribute(a); if (v) { const t = platformText(v); if (t !== v) n.setAttribute(a, t); } }
+  for (const c of n.childNodes) localizeNode(c);
+}
+function localizeForPlatform() {
+  if (PLATFORM.platform === 'darwin') return;
+  const hide = $('#sHideDock')?.closest('.set-row'); if (hide) hide.hidden = true; // no Dock off the Mac
+  localizeNode(document.body);
+  new MutationObserver((ms) => { for (const m of ms) { if (m.type === 'characterData') localizeNode(m.target); else if (m.type === 'attributes') localizeNode(m.target); else m.addedNodes.forEach(localizeNode); } })
+    .observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'] });
+}
 const $ = (s) => document.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 // every model version Claude Code can run, by family; "Latest" follows Claude Code's own default for that family
@@ -1093,8 +1119,8 @@ async function renderDevices() {
     if (!res.devices.length) {
       el.innerHTML = `<div class="dev-empty"><b>No simulator or emulator is running</b>
         <span class="note">Start one and it appears here within a few seconds. When Claude runs your app in a simulator, or opens a web page in its browser, you can watch and use it here and from your phone.</span>
-        <button class="btn" id="openSim">Open iOS Simulator</button></div>`;
-      $('#openSim').onclick = () => api.openSimulator();
+        ${PLATFORM.platform === 'darwin' ? '<button class="btn" id="openSim">Open iOS Simulator</button>' : '<span class="note">iOS simulators need a Mac. Android emulators and phones work here through adb.</span>'}</div>`;
+      if ($('#openSim')) $('#openSim').onclick = () => api.openSimulator();
       return;
     }
     for (const d of res.devices) el.append(deviceCard(d, gen));
@@ -1210,11 +1236,11 @@ async function drawPhone(st) {
   if (ts.connected) box.innerHTML = `<div class="ts-ok">✓ <b>Works away from home</b> through Tailscale${ts.name ? ` (${esc(ts.name.split('.')[0])})` : ''}. Your phone needs the Tailscale app too, signed in to the same account.</div>`;
   else if (ts.installed) box.innerHTML = `<div class="ts-warn"><b>Tailscale is installed but not connected.</b> Open it and sign in, then this page updates by itself.<div class="row"><button class="btn sm" type="button" data-ts="open">Open Tailscale</button></div></div>`;
   else box.innerHTML = `<div class="ts-guide"><b>Use your phone when you're out</b> (free, about 2 minutes)
-    <ol><li>Install Tailscale on this Mac and sign in (Google, GitHub, Apple or Microsoft).</li>
+    <ol><li>Install Tailscale on this ${PLATFORM.labels.device || 'computer'} and sign in (Google, GitHub, Apple or Microsoft).</li>
     <li>Install Tailscale on your phone (App Store or Google Play) and sign in with the same account.</li>
     <li>Come back here. The code below switches to one that works anywhere.</li></ol>
-    <p class="note">Tailscale is a private network between your own devices. Nothing on this Mac becomes reachable from the internet, and it's free for personal use.</p>
-    <div class="row"><button class="btn accent sm" type="button" data-ts="open">Get Tailscale for Mac</button></div></div>`;
+    <p class="note">Tailscale is a private network between your own devices. Nothing on this ${PLATFORM.labels.device || 'computer'} becomes reachable from the internet, and it's free for personal use.</p>
+    <div class="row"><button class="btn accent sm" type="button" data-ts="open">Get Tailscale</button></div></div>`;
   box.querySelectorAll('[data-ts=open]').forEach((b) => (b.onclick = () => api.tailscaleOpen()));
   // which code to show
   if (!st.anywhere) phoneMode = 'home'; else if (!phoneMode || (phoneMode === 'anywhere' && !st.anywhere)) phoneMode = 'anywhere';
@@ -1225,9 +1251,11 @@ async function drawPhone(st) {
   $('#phoneScanNote').textContent = phoneMode === 'anywhere' ? 'Works at home and outside, as long as Tailscale is on on your phone. If you added the Wi-Fi version to your Home Screen before, add this one too.' : 'Works only while your phone is on the same Wi-Fi as this Mac.';
   $('#phoneUrl').textContent = url ? url.replace(/#t=.*/, '#t=…') : 'No network found';
   // keep awake
+  $('#fwNote').hidden = PLATFORM.platform !== 'win32';
+  $('#awakeTitle').textContent = `Keep this ${PLATFORM.labels.device || 'computer'} awake`;
   $('#awakeRow').hidden = !on; $('#sAwake').checked = !!st.awake?.on;
-  $('#awakeNote').textContent = st.awake?.active ? (st.awake.battery ? 'Keeping this Mac awake. It is on battery, so plug it in to keep it reachable for long.' : 'Keeping this Mac awake while phone access is on. With the lid closed, a MacBook still sleeps unless it has power and an external display.')
-    : 'So your phone can reach it while you\'re out. Keep it plugged in. With the lid closed, a MacBook still sleeps unless it has power and an external display.';
+  $('#awakeNote').textContent = st.awake?.active ? (st.awake.battery ? `Keeping this ${PLATFORM.labels.device || 'computer'} awake. It is on battery, so plug it in to keep it reachable for long.` : `Keeping this ${PLATFORM.labels.device || 'computer'} awake while phone access is on. With the lid closed, a laptop still sleeps unless it has power and an external display.`)
+    : 'So your phone can reach it while you\'re out. Keep it plugged in. With the lid closed, a laptop still sleeps unless it has power and an external display.';
 }
 $$('#phoneMode button').forEach((b) => (b.onclick = () => { phoneMode = b.dataset.v; drawPhone(); }));
 $('#sAwake').onchange = async () => { try { drawPhone(await api.remoteAwake($('#sAwake').checked)); } catch (e) { toast(cleanErr(e)); } };
@@ -1442,6 +1470,7 @@ function drawSettings() {
   $('#sAccent').innerHTML = ACCENTS.map((c) => `<button type="button" class="swatch${c === s.accent ? ' on' : ''}" style="background:${c}" data-c="${c}" aria-label="Accent ${c}"></button>`).join('');
   $$('#sAccent .swatch').forEach((b) => (b.onclick = () => { s.accent = b.dataset.c; applyAppearance(); persist(); drawSettings(); }));
   $('#sMode').value = s.mode; $('#sAuto').checked = !!s.autoMove; $('#sTicketSync').checked = !!s.ticketSync; selectModel($('#sModel'), s.model || 'auto');
+  api.secretStatus().then((st) => { const w = $('#secretWarn'); if (w) { w.textContent = st.warning || ''; w.hidden = !st.warning; } }).catch(() => {});
   $('#sMenuBar').checked = s.menuBar !== false; $('#sHideDock').checked = !!s.hideDock; $('#sNotify').checked = s.notify !== false; $('#sSounds').checked = s.sounds !== false;
   $$('#sSummary button').forEach((b) => b.classList.toggle('on', b.dataset.v === (s.summary === 'off' ? 'off' : 'tap')));
   $('#sDaily').checked = s.dailyReminder !== false; $('#sBrowser').checked = s.browser !== false; $('#sUsageWarn').checked = s.usageWarn !== false;
@@ -1961,7 +1990,7 @@ $('#nRemind').onchange = () => ntSet('remind', Number($('#nRemind').value));
 const ntQuiet = () => { notif().quiet = { on: $('#nQuiet').checked, from: $('#nQuietFrom').value || '22:00', to: $('#nQuietTo').value || '08:00' }; persist(); };
 $('#nQuiet').onchange = ntQuiet; $('#nQuietFrom').onchange = ntQuiet; $('#nQuietTo').onchange = ntQuiet;
 $('#nTest').onclick = () => { api.testNotification('done'); toast('Sent. If no banner shows, allow Claude Board in System Settings → Notifications.'); };
-api.onShell(({ cmd, cardId }) => { if (cmd === 'open' && cardById(cardId)) openChat(cardId); if (cmd === 'new') openNew(); if (cmd === 'update') openUpdate(); if (cmd === 'updatePrompt') promptUpdate(); });
+api.onShell(({ cmd, cardId }) => { if (cmd === 'open' && cardById(cardId)) openChat(cardId); if (cmd === 'new') openNew(); if (cmd === 'settings') openSettings(); if (cmd === 'update') openUpdate(); if (cmd === 'updatePrompt') promptUpdate(); });
 
 // ---------- review what Claude changed ----------
 const chg = { list: [], sel: null, cardId: null };
@@ -2011,7 +2040,7 @@ function loadChangesView() {
   else pre.innerHTML = f.diff.split('\n').filter((l) => !/^(diff --git|index |new file mode|deleted file mode)/.test(l)).map((l) => `<span class="${l.startsWith('@@') ? 'ln-h' : l.startsWith('+++') || l.startsWith('---') ? 'ln-m' : l.startsWith('+') ? 'ln-a' : l.startsWith('-') ? 'ln-d' : ''}">${esc(l) || ' '}</span>`).join('');
   el.querySelector('[data-a=keep]')?.addEventListener('click', async () => { try { await api.keepChange({ cardId: chg.cardId, file: f.file }); toast(`Kept ${f.rel}. It is staged for your next commit.`); loadChanges(); } catch (e) { toast(cleanErr(e)); } });
   el.querySelector('[data-a=undo]')?.addEventListener('click', async () => {
-    if (!confirm(f.status === 'added' ? `Undo "${f.rel}"? It is a new file, so it moves to the Trash.` : `Undo all changes to "${f.rel}"? It goes back to the last commit.`)) return;
+    if (!confirm(platformText(f.status === 'added' ? `Undo "${f.rel}"? It is a new file, so it moves to the Trash.` : `Undo all changes to "${f.rel}"? It goes back to the last commit.`))) return;
     try { const r = await api.undoChange({ cardId: chg.cardId, file: f.file }); toast(r === 'trashed' ? `Moved ${f.rel} to the Trash.` : `Put ${f.rel} back to the last commit.`); chg.sel = null; loadChanges(); } catch (e) { toast(cleanErr(e)); }
   });
 }
@@ -2260,13 +2289,17 @@ $('#sVoice').onchange = () => { B.settings.voice = $('#sVoice').value; persist()
 $('#sRate').onchange = () => { B.settings.voiceRate = +$('#sRate').value; persist(); };
 async function drawVoiceModel() {
   const s = await api.voiceStatus();
-  $('#voiceState').textContent = !s.bin ? 'Voice needs whisper.cpp: run “brew install whisper-cpp” in Terminal.' : s.model ? 'Voice is ready. Press the mic in any chat, talk, and pause.' : 'Almost ready: download the speech model below.';
+  $('#vBinNote').textContent = s.binPath ? `Found: ${s.binPath}` : 'Not found.';
+  $('#vBinGet').hidden = !!s.bin;
+  $('#voiceState').textContent = !s.bin ? s.hint : s.model ? 'Voice is ready. Press the mic in any chat, talk, and pause.' : 'Almost ready: download the speech model below.';
   $('#vModelNote').textContent = s.downloading ? 'Downloading the accurate model…'
-    : s.best ? 'Whisper large-v3 turbo: the accurate one. Runs on this Mac.'
+    : s.best ? 'Whisper large-v3 turbo: the accurate one. Runs on this computer.'
     : s.model ? `Using ${s.modelName.replace(/^ggml-|\.bin$/g, '')}, which mishears more often. Get the accurate model (about ${s.mb} MB, once).`
     : `The accurate model is about ${s.mb} MB and downloads once.`;
   $('#vModelGet').hidden = s.best || s.downloading; $('#vDl').hidden = !s.downloading;
 }
+$('#vBinPick').onclick = async () => { const p = await api.voicePickBin(); if (p) { toast('whisper.cpp program set.'); drawVoiceModel(); } };
+$('#vBinGet').onclick = () => api.voiceOpenLink();
 $('#vModelGet').onclick = async () => {
   $('#vModelGet').hidden = true; $('#vDl').hidden = false; $('#vDlBar').style.width = '0%'; $('#vModelNote').textContent = 'Downloading the accurate model…';
   try { await api.voiceDownload(); toast('The accurate speech model is ready.'); } catch (e) { toast('Download failed: ' + cleanErr(e)); }

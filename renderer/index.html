@@ -269,8 +269,9 @@
         <h3>Phone access</h3>
         <p class="lead">Use Claude Board from your phone: see the board, chat, approve requests and control simulators. At home over Wi-Fi, or from anywhere with Tailscale. Only a phone that scanned this code can connect.</p>
         <div class="set-row"><div><b>Allow my phone to connect</b><p id="phoneState">Off</p></div><label class="switch"><input type="checkbox" id="sPhone"><span></span></label></div>
+        <p class="note" id="fwNote" hidden>On Windows, the first time this listens, a firewall prompt appears: allow it for private networks, or your phone cannot connect.</p>
         <div class="ts-box" id="tsBox" hidden></div>
-        <div class="set-row" id="awakeRow" hidden><div><b>Keep this Mac awake</b><p id="awakeNote">So your phone can reach it while you're out. Keep it plugged in. With the lid closed, a MacBook still sleeps unless it's on power with an external display.</p></div><label class="switch"><input type="checkbox" id="sAwake"><span></span></label></div>
+        <div class="set-row" id="awakeRow" hidden><div><b id="awakeTitle">Keep this Mac awake</b><p id="awakeNote">So your phone can reach it while you're out. Keep it plugged in. With the lid closed, a MacBook still sleeps unless it's on power with an external display.</p></div><label class="switch"><input type="checkbox" id="sAwake"><span></span></label></div>
         <div class="phone-pair" id="phonePair" hidden>
           <img id="phoneQr" alt="QR code to open Claude Board on your phone">
           <div><div class="seg sm" id="phoneMode" hidden><button data-v="anywhere">Anywhere</button><button data-v="home">Home Wi-Fi only</button></div>
@@ -284,6 +285,7 @@
       <section data-pane="plane" hidden>
         <h3>Planning tools</h3>
         <p class="lead">Turn tickets into chats, and post Claude's result back as a comment. Connect as many tools as you use. Keys are stored encrypted in your macOS keychain and never shown again.</p>
+        <p class="note" id="secretWarn" hidden style="color:var(--warn,#c2410c)"></p>
         <div class="set-row"><div><b>Update tickets when cards move</b><p>Moving a card from a ticket moves the ticket too: In Progress, In Review (or Testing), Done. Works for Plane, Linear and Jira; GitHub and GitLab issues close on Done and reopen if the card leaves Done. The other way too: when a ticket is closed in the tool, its card moves to Done (checked every 2 minutes).</p></div><label class="switch"><input type="checkbox" id="sTicketSync"><span></span></label></div>
         <div class="tk-providers" id="tkProviders"></div>
       </section>
@@ -312,8 +314,9 @@
       </section>
       <section data-pane="voice" hidden>
         <h3>Voice</h3>
-        <p class="lead">Speech is turned into text on this Mac with whisper.cpp. No audio leaves your computer. It understands German and English.</p>
+        <p class="lead">Speech is turned into text on this computer with whisper.cpp. No audio leaves your computer. It understands German and English.</p>
         <p id="voiceState" class="note"></p>
+        <div class="set-row"><div><b>whisper.cpp program</b><p id="vBinNote">Checking…</p></div><div class="row"><button class="btn" type="button" id="vBinPick">Choose file…</button><button class="btn" type="button" id="vBinGet">Get whisper.cpp</button></div></div>
         <div class="set-row"><div><b>Speech model</b><p id="vModelNote">Checking…</p><div class="vdl" id="vDl" hidden><i id="vDlBar"></i></div></div>
           <button class="btn" type="button" id="vModelGet" hidden>Download</button></div>
         <div class="set-row"><div><b>Language I speak</b><p>Pick one if you always speak the same language. Whisper makes fewer mistakes when it doesn't have to guess.</p></div>

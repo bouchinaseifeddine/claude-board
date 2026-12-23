@@ -9,7 +9,27 @@ import { promisify } from 'node:util';
 const run = promisify(execFile);
 export const REPO = 'bouchinaseifeddine/claude-board';
 const API = process.env.CB_UPDATE_URL || `https://api.github.com/repos/${REPO}/releases/latest`;
-const ASSET = /-mac-arm64\.zip$/i;
+const isMac = process.platform === 'darwin';
+
+// How this install updates: 'mac' (zip swap), 'updater' (electron-updater: Windows NSIS, Linux AppImage), 'manual' (deb / unknown)
+export function installKind(platform = process.platform, env = process.env) {
+  if (platform === 'darwin') return 'mac';
+  if (platform === 'win32') return 'updater';
+  if (platform === 'linux') return env.APPIMAGE ? 'updater' : 'manual';
+  return 'manual';
+}
+const ASSETS = {
+  'darwin-arm64': /-mac-arm64\.zip$/i, 'darwin-x64': /-mac-x64\.zip$/i,
+  'win32-x64': /-win-x64\.exe$/i, 'win32-arm64': /-win-arm64\.exe$/i,
+  'linux-x64:updater': /-linux-x64\.AppImage$/i, 'linux-x64:manual': /-linux-x64\.deb$/i,
+  'linux-arm64:updater': /-linux-arm64\.AppImage$/i, 'linux-arm64:manual': /-linux-arm64\.deb$/i,
+};
+// Pick the release asset for a platform+arch (null if none).
+export function pickAsset(assets, platform = process.platform, arch = process.arch, env = process.env) {
+  const kind = installKind(platform, env);
+  const re = platform === 'linux' ? ASSETS[`linux-${arch}:${kind}`] : ASSETS[`${platform}-${arch}`];
+  return re ? (assets || []).find((a) => re.test(a.name)) || null : null;
+}
 const dbg = (...a) => { if (process.env.CB_DEBUG) console.error('[update]', ...a); };
 
 const parse = (v) => String(v || '').replace(/^v/i, '').split(/[.-]/).slice(0, 3).map((n) => parseInt(n, 10) || 0);
@@ -25,16 +45,17 @@ export async function check(current) {
   if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
   const rel = await r.json();
   const latest = String(rel.tag_name || '').replace(/^v/i, '');
-  const asset = (rel.assets || []).find((a) => ASSET.test(a.name));
+  const asset = pickAsset(rel.assets);
   return {
     current, latest, available: !!asset && newer(latest, current),
     notes: String(rel.body || '').slice(0, 4000), page: rel.html_url || `https://github.com/${REPO}/releases/latest`,
-    url: asset?.browser_download_url || null, size: asset?.size || 0, name: asset?.name || null, published: rel.published_at || null,
+    kind: installKind(), url: asset?.browser_download_url || null, size: asset?.size || 0, name: asset?.name || null, published: rel.published_at || null,
   };
 }
 
 // Where the running app lives: …/Claude Board.app
 export function bundlePath() {
+  if (!isMac && !(process.env.CB_UPDATE_URL && process.env.CB_UPDATE_TARGET)) return null;
   if (process.env.CB_UPDATE_URL && process.env.CB_UPDATE_TARGET) return process.env.CB_UPDATE_TARGET; // tests only
   const p = process.execPath.split(path.sep);
   const i = p.findIndex((s) => s.endsWith('.app'));
@@ -72,7 +93,26 @@ async function download(url, file, total, onProgress) {
 
 // Download + unpack + verify, then hand over to a small script that swaps the
 // app once this process has quit and opens the new one.
+async function installWithUpdater(info, onProgress) {
+  const mod = await import('electron-updater');
+  const au = (mod.autoUpdater || mod.default?.autoUpdater);
+  if (!au) throw new Error('The updater is not available in this build.');
+  au.autoDownload = false; au.autoInstallOnAppQuit = false; au.allowPrerelease = false;
+  au.on('download-progress', (p) => onProgress?.({ phase: 'download', got: p.transferred, size: p.total }));
+  onProgress?.({ phase: 'download', got: 0, size: info.size });
+  const r = await au.checkForUpdates();
+  if (!r?.isUpdateAvailable) throw new Error('No update found by the updater.');
+  await au.downloadUpdate();
+  onProgress?.({ phase: 'restart', version: info.latest });
+  setTimeout(() => au.quitAndInstall(false, true), 500);
+  return { version: info.latest };
+}
+
 export async function install(info, { workDir, onProgress, relaunchArgs = [] }) {
+  const kind = installKind();
+  if (kind === 'manual') throw new Error(`This install (${process.platform === 'linux' ? '.deb' : process.platform}) can't update itself. Download the new version from ${info?.page || `https://github.com/${REPO}/releases/latest`}.`);
+  if (kind === 'updater') return installWithUpdater(info, onProgress);
+  if (!isMac) throw new Error('Updates are not supported on this platform.');
   const target = bundlePath();
   if (!target) throw new Error('Updates only work in the installed app.');
   if (!info?.url) throw new Error('This release has no Mac download.');

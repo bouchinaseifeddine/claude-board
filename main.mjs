@@ -22,7 +22,9 @@ import { windowFor, gather as gatherDay, prompt as dailyPrompt } from './daily.m
 import { startSync, setWatched, busyCards } from './sync.mjs';
 import { planLimits, tokenUsage } from './usage.mjs';
 import { check as checkUpdate, install as installUpdate, REPO } from './updater.mjs';
-import { info as platformInfo } from './platform.mjs';
+import { info as platformInfo, isMac as P4_MAC, isWin as P4_WIN, findBin as p4Find, downloadLinks as P4_LINKS } from './platform.mjs';
+import { whisperCandidates, whisperInstallHint } from './tools.mjs';
+import { isWin as IS_WIN, findBin as findPlatformBin, claudeCandidates, sdkPackageName, binExt } from './platform.mjs';
 import { initSounds, playSound, TONES } from './sounds.mjs';
 import { setBrowserHooks, startBridge, bridgeEnv, listBrowsers, browserFrame, browserInput, closeBrowser } from './browser.mjs';
 
@@ -34,8 +36,12 @@ let win = null;
 // ---------- environment ----------
 let CLAUDE = null;
 function loadShellEnv() {
+  if (IS_WIN) { // no login-shell trick on Windows: PATH is already the user's; look for claude directly
+    const c = findPlatformBin('claude', claudeCandidates(HOME)); if (c) SHELL_CLAUDES = [c];
+    return pickClaude();
+  }
   try {
-    const out = execFileSync(process.env.SHELL || '/bin/zsh', ['-ilc', 'echo "__PATH__=$PATH"; echo "__CLAUDE__=$(which -a claude | tr "\\n" ":")"; echo __ENV__; env -0'],
+    const out = execFileSync(process.env.SHELL || '/bin/bash', ['-ilc', 'echo "__PATH__=$PATH"; echo "__CLAUDE__=$(which -a claude | tr "\\n" ":")"; echo __ENV__; env -0'],
       { encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] });
     const p = out.match(/__PATH__=(.*)/); if (p && p[1]) process.env.PATH = p[1].trim();
     // take the rest of your shell setup too (e.g. GITLAB_TOKEN for glab), without overriding what is already set
@@ -50,19 +56,20 @@ let SHELL_CLAUDES = [], CLAUDE_VERSION = null;
 const verNum = (v) => (v || '0').split('.').map(Number).reduce((a, n) => a * 10000 + (n || 0), 0);
 function bundledClaude() {
   try {
-    const dir = path.dirname(createRequire(import.meta.url).resolve('@anthropic-ai/claude-agent-sdk-darwin-arm64/package.json'));
-    return path.join(dir, 'claude').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
+    const dir = path.dirname(createRequire(import.meta.url).resolve(`${sdkPackageName()}/package.json`));
+    return path.join(dir, 'claude' + binExt).replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
   } catch { return null; }
 }
 function pickClaude() {
   const seen = new Set(), found = [];
-  const cands = [...SHELL_CLAUDES, path.join(HOME, '.local/bin/claude'), path.join(HOME, '.claude/local/claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude', bundledClaude()];
+  const cands = [...SHELL_CLAUDES, ...claudeCandidates(HOME), bundledClaude()];
   for (const c of cands) {
     if (!c || !fs.existsSync(c)) continue;
     let real; try { real = fs.realpathSync(c); } catch { continue; }
     if (seen.has(real)) continue; seen.add(real);
     try {
-      const v = execFileSync(c, ['--version'], { encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'] }).match(/\d+\.\d+\.\d+/)?.[0];
+      const cmdShim = IS_WIN && /\.(cmd|bat)$/i.test(c); // .cmd needs a shell on Windows; pickClaude stays sync because callers read CLAUDE right after
+      const v = execFileSync(cmdShim ? `"${c}"` : c, ['--version'], { encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, shell: cmdShim }).match(/\d+\.\d+\.\d+/)?.[0];
       if (v) found.push({ path: c, version: v });
     } catch {}
   }
@@ -236,7 +243,12 @@ function linkShared(dir) {
     const src = path.join(CLAUDE_HOME, name), dst = path.join(dir, name);
     if (!fs.existsSync(src)) continue;
     let present = true; try { fs.lstatSync(dst); } catch { present = false; }
-    if (!present) fs.symlinkSync(src, dst);
+    if (present) continue;
+    if (!IS_WIN) { fs.symlinkSync(src, dst); continue; }
+    try {
+      if (fs.statSync(src).isDirectory()) fs.symlinkSync(src, dst, 'junction');
+      else { try { fs.linkSync(src, dst); } catch { fs.copyFileSync(src, dst); } }
+    } catch {}
   }
   // carry over the user's MCP servers so tools work the same on every account
   const cfg = path.join(dir, '.claude.json');
@@ -420,8 +432,9 @@ const voiceModel = () => VOICE_MODELS.map((f) => path.join(VOICE_DIR(), f)).find
 const VOICE_JUNK = /^(thanks for watching!?|thank you for watching\.?|please subscribe.*|\.+|untertitel (im auftrag des zdf|der amara\.org-community|von stephanie geiges).*|copyright wdr.*)$/i;
 let voiceDl = null;
 function whisperBin() {
-  for (const p of ['/opt/homebrew/bin/whisper-cli', '/usr/local/bin/whisper-cli']) if (fs.existsSync(p)) return p;
-  return null;
+  const own = board?.settings?.whisperBin;
+  if (own && fs.existsSync(own)) return own;
+  return p4Find('whisper-cli', whisperCandidates({ home: os.homedir() })) || (P4_WIN ? p4Find('main.exe', whisperCandidates({ home: os.homedir() })) : null);
 }
 
 // ---------- IPC ----------
@@ -430,7 +443,7 @@ function ipc() {
   handle('board:save', (next, ctx) => {
     // account folders and phone-access settings are owned here, never by a window or a phone
     board = { ...next, accounts: board.accounts.map((a) => ({ ...a, name: next.accounts?.find((x) => x.id === a.id)?.name || a.name })),
-      settings: { ...next.settings, remote: board.settings.remote, plane: board.settings.plane, trackers: board.settings.trackers } };
+      settings: { ...next.settings, remote: board.settings.remote, plane: board.settings.plane, trackers: board.settings.trackers, whisperBin: board.settings.whisperBin } };
     saveBoard(false); applyShell(); applyAwake();
     if (ctx?.remote) toWindow('board:replace', board); else remote?.broadcast('board:replace', board);
     return true;
@@ -582,6 +595,7 @@ function ipc() {
   handle('widget:status', async () => { if (!lastLimits) { try { await handlers['usage:limits']({}); } catch {} } return statusSnapshot(); });
   handle('sound:preview', ({ tone, volume }) => playSound(tone, { volume: volume ?? notifSettings().volume, force: true }));
   handle('sound:tones', () => TONES);
+  handle('secrets:status', () => secretStatus());
   handle('notif:test', (kind = 'done') => alertCard(null, kind, 'This is how Claude Board will tell you.', 'A test notification from Settings → Notifications.', { test: true }));
   handle('shell:status', () => ({ menuBar: !!tray, notify: Notification.isSupported() }));
 
@@ -599,7 +613,7 @@ function ipc() {
     saveBoard(false); applyAwake(); return remoteStatus();
   });
   handle('remote:awake', async (on) => { board.settings.keepAwake = !!on; saveBoard(false); applyAwake(); return remoteStatus(); });
-  handle('tailscale:open', () => { if (fs.existsSync('/Applications/Tailscale.app')) shell.openPath('/Applications/Tailscale.app'); else shell.openExternal('https://tailscale.com/download/mac'); return true; });
+  handle('tailscale:open', () => { if (P4_MAC && fs.existsSync('/Applications/Tailscale.app')) shell.openPath('/Applications/Tailscale.app'); else { const t = p4Find('tailscale-ipn', [path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Tailscale', 'tailscale-ipn.exe')]); if (P4_WIN && t) execFile(t, [], { windowsHide: true }, () => {}); else shell.openExternal(P4_LINKS.tailscale); } return true; });
   handle('remote:newCode', async () => {
     board.settings.remote.token = crypto.randomBytes(18).toString('base64url');
     remote.setToken(board.settings.remote.token); saveBoard(false); return remoteStatus();
@@ -698,8 +712,10 @@ function ipc() {
   }));
 
   handle('theme:set', (t) => { nativeTheme.themeSource = t === 'light' || t === 'dark' ? t : 'system'; });
-  handle('voice:status', () => { const m = voiceModel(); return { bin: !!whisperBin(), model: !!m, modelName: m ? path.basename(m) : null, best: m ? path.basename(m) === VOICE_BEST.file : false, mb: VOICE_BEST.mb, downloading: !!voiceDl }; });
-  handle('voice:mic', async () => (process.platform !== 'darwin' ? true : systemPreferences.askForMediaAccess('microphone')));
+  handle('voice:status', () => { const m = voiceModel(); return { bin: !!whisperBin(), model: !!m, modelName: m ? path.basename(m) : null, best: m ? path.basename(m) === VOICE_BEST.file : false, mb: VOICE_BEST.mb, downloading: !!voiceDl, binPath: whisperBin(), hint: whisperInstallHint(), link: P4_LINKS.whisper }; });
+  handle('voice:pickBin', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: P4_WIN ? [{ name: 'Program', extensions: ['exe'] }] : [] }); if (r.canceled) return null; board.settings.whisperBin = r.filePaths[0]; saveBoard(false); return r.filePaths[0]; });
+  handle('voice:openLink', () => { shell.openExternal(P4_LINKS.whisper); return true; });
+  handle('voice:mic', async () => (!P4_MAC ? true : systemPreferences.askForMediaAccess('microphone')));
   // fetch the accurate model once (about 570 MB), with progress for the settings pane
   handle('voice:download', async () => {
     if (voiceDl) return voiceDl;
@@ -733,7 +749,7 @@ function ipc() {
         '-bs', '5', '-bo', '5', '-t', String(Math.min(8, Math.max(4, os.cpus().length - 2)))];
       // the prompt primes whisper with this chat's words (project names, files, tech terms) so they come out spelled right
       const p = String(prompt).replace(/\s+/g, ' ').trim().slice(-600); if (p) args.push('--prompt', p);
-      const text = await new Promise((resolve, reject) => execFile(bin, args, { timeout: 120000 }, (err, stdout) => (err ? reject(err) : resolve(stdout))));
+      const text = await new Promise((resolve, reject) => execFile(bin, args, { timeout: 120000, windowsHide: true }, (err, stdout) => (err ? reject(err) : resolve(stdout))));
       const clean = text.replace(/\[[^\]]*\]|\([^)]*(music|musik|applause|noise|silence|stille)[^)]*\)/gi, '').replace(/\s+/g, ' ').trim();
       return VOICE_JUNK.test(clean) ? '' : clean;
     } finally { fs.rmSync(f, { force: true }); }
@@ -749,12 +765,21 @@ function ipc() {
   }));
 }
 
-// ---------- secrets (encrypted with the macOS keychain) ----------
+// ---------- secrets (encrypted with the OS keychain: macOS Keychain, Windows DPAPI, Linux libsecret/kwallet) ----------
 const SECRETS = () => path.join(app.getPath('userData'), 'secrets.json');
 function readSecret(name) {
   try { const v = JSON.parse(fs.readFileSync(SECRETS(), 'utf8'))[name]; return v ? safeStorage.decryptString(Buffer.from(v, 'base64')) : null; } catch { return null; }
 }
+// Linux without a keyring falls back to 'basic_text' (weak obfuscation): still works, but Settings warns about it
+function secretStatus() {
+  let ok = false, backend = null;
+  try { ok = safeStorage.isEncryptionAvailable(); } catch {}
+  try { if (process.platform === 'linux') backend = safeStorage.getSelectedStorageBackend(); } catch {}
+  const weak = process.platform === 'linux' && (backend === 'basic_text' || backend === 'unknown');
+  return { available: ok, backend, weak, warning: !ok ? 'No secure storage is available on this computer, so keys cannot be saved. On Linux install and unlock a keyring (gnome-keyring or KWallet).' : weak ? 'No keyring was found, so saved keys are only lightly obfuscated, not truly encrypted. Install and unlock gnome-keyring or KWallet for real protection.' : null };
+}
 function writeSecret(name, value) {
+  if (value && !secretStatus().available) throw new Error(secretStatus().warning);
   let all = {}; try { all = JSON.parse(fs.readFileSync(SECRETS(), 'utf8')); } catch {}
   if (value) all[name] = safeStorage.encryptString(value).toString('base64'); else delete all[name];
   fs.writeFileSync(SECRETS(), JSON.stringify(all), { mode: 0o600 });
@@ -806,7 +831,12 @@ function alertCard(cardId, kind, body, detail = '', { test = false } = {}) {
 function applyShell() {
   const s = board.settings;
   if (s.menuBar !== false) {
-    if (!tray) { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray', 'trayTemplate.png'))); tray.setToolTip('Claude Board'); }
+    if (!tray) {
+      const mac = process.platform === 'darwin', win32 = process.platform === 'win32';
+      const img = nativeImage.createFromPath(path.join(__dirname, 'tray', mac ? 'trayTemplate.png' : win32 ? 'tray.ico' : 'tray-color.png'));
+      tray = new Tray(mac ? img : img.isEmpty() ? img : img.resize({ width: 24, height: 24 })); tray.setToolTip('Claude Board');
+      if (!mac) tray.on('click', () => showWindow()); // Linux (appindicator) has no click events; every action is in the context menu too
+    }
     trayRefresh();
   } else if (tray) { tray.destroy(); tray = null; }
   if (process.platform === 'darwin' && app.dock) { if (s.hideDock && s.menuBar !== false) app.dock.hide(); else app.dock.show(); }
@@ -830,10 +860,10 @@ function trayRefresh() {
     if (sched) items.push({ label: `Next repeat: ${sched.key} · ${new Date(sched.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`, enabled: false });
     if (u || sched) items.push({ type: 'separator' });
     if (updateInfo?.available) items.push({ label: `Update to version ${updateInfo.latest}…`, click: () => showWindow({ cmd: 'update' }) }, { type: 'separator' });
-    items.push({ label: 'Open Claude Board', click: () => showWindow() }, { label: 'New chat…', click: () => showWindow({ cmd: 'new' }) }, { type: 'separator' }, { label: 'Quit Claude Board', click: () => app.quit() });
+    items.push({ label: 'Open Claude Board', click: () => showWindow() }, { label: 'New chat…', click: () => showWindow({ cmd: 'new' }) }, { label: 'Settings…', click: () => showWindow({ cmd: 'settings' }) }, { type: 'separator' }, { label: 'Quit Claude Board', click: () => app.quit() });
     tray.setContextMenu(Menu.buildFromTemplate(items));
     if (process.env.CB_DEBUG) console.log('[tray]', JSON.stringify(items.map((i) => i.label || '—')));
-    tray.setTitle(needs.size ? ` ${needs.size}` : working.length ? ' …' : '');
+    if (process.platform === 'darwin') tray.setTitle(needs.size ? ` ${needs.size}` : working.length ? ' …' : '');
     tray.setToolTip(needs.size ? `Claude Board · ${needs.size} chat${needs.size === 1 ? '' : 's'} need you` : working.length ? `Claude Board · ${working.length} working` : 'Claude Board');
   }, 300);
 }
@@ -955,7 +985,7 @@ function contextMenu(p) {
   }
   if (info.file) {
     const f = path.resolve(String(info.file).replace(/^~(?=\/|$)/, HOME)), there = fs.existsSync(f);
-    items.push({ label: 'Open', enabled: there, click: () => shell.openPath(f) }, { label: 'Reveal in Finder', enabled: there, click: () => shell.showItemInFolder(f) }, { label: 'Copy Path', click: () => clipboard.writeText(f) });
+    items.push({ label: 'Open', enabled: there, click: () => shell.openPath(f) }, { label: `Reveal in ${process.platform === 'darwin' ? 'Finder' : process.platform === 'win32' ? 'File Explorer' : 'Files'}`, enabled: there, click: () => shell.showItemInFolder(f) }, { label: 'Copy Path', click: () => clipboard.writeText(f) });
     sep();
   }
   if (p.mediaType === 'image' && p.srcURL) {
@@ -987,14 +1017,17 @@ function contextMenu(p) {
 }
 
 // ---------- window ----------
+// Windows/Linux draw their own min/max/close buttons over the top bar; match them to the theme
+function overlayColors() { const d = nativeTheme.shouldUseDarkColors; return { color: d ? '#111214' : '#f6f6f4', symbolColor: d ? '#e6e6e6' : '#222222', height: 44 }; }
 function createWindow() {
   win = new BrowserWindow({
     width: 1520, height: 940, minWidth: 980, minHeight: 620, title: 'Claude Board',
-    titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 },
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 } } : { titleBarStyle: 'hidden', titleBarOverlay: overlayColors() }),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#111214' : '#f6f6f4',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  if (process.platform !== 'darwin') { win.setMenuBarVisibility(false); }
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   // the page never navigates away; a plain web link anywhere opens in the browser, like in Claude
   win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); if (/^https?:\/\//.test(url)) shell.openExternal(url); });
@@ -1013,6 +1046,10 @@ function createWindow() {
 }
 
 app.setName('Claude Board');
+if (process.platform === 'win32') app.setAppUserModelId('local.claude-board');
+if (!process.env.CB_SHOT && !app.requestSingleInstanceLock()) app.exit(0);
+else app.on('second-instance', () => { if (app.isReady()) showWindow(); });
+nativeTheme.on('updated', () => { if (process.platform !== 'darwin' && win && !win.isDestroyed()) try { win.setTitleBarOverlay(overlayColors()); } catch {} });
 // keep the Mac from going to sleep while the phone may need it (only while phone access is on)
 let awakeId = null;
 function applyAwake() {
@@ -1059,4 +1096,5 @@ app.whenReady().then(async () => {
   watchUpdates();
   app.on('activate', () => { if (!win || win.isDestroyed()) createWindow(); else win.show(); }); // Claude's hidden browser pages are windows too
 });
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+// macOS stays alive in the menu bar; Windows/Linux quit with the last window only when there is no tray icon to come back from
+app.on('window-all-closed', () => { if (process.platform !== 'darwin' && !tray) app.quit(); });

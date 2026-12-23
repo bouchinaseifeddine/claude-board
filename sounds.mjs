@@ -1,7 +1,9 @@
-// Soft notification chimes, made here as small WAV files (no audio assets to ship) and played with afplay.
+// Soft notification chimes, made here as small WAV files (no audio assets to ship) and played with afplay on macOS and a hidden audio window elsewhere.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { isMac } from './platform.mjs';
 
 const RATE = 44100;
 // [frequency Hz, start s, length s, loudness]. Low, slow, overlapping notes so each sound is a soft swell, not a ping.
@@ -51,13 +53,25 @@ export const TONES = [
   { id: 'permission', name: 'Soft rise' },
   { id: 'question', name: 'Gentle question' },
   { id: 'done', name: 'Warm settle' },
-  ...['Glass', 'Purr', 'Tink', 'Pop', 'Bottle', 'Hero'].map((n) => ({ id: `sys:${n}`, name: `macOS ${n}` })),
+  ...(isMac ? ['Glass', 'Purr', 'Tink', 'Pop', 'Bottle', 'Hero'].map((n) => ({ id: `sys:${n}`, name: `macOS ${n}` })) : []),
 ];
+
+// Off the Mac: play the WAV in a hidden, never-shown window with an <audio> element (works on Windows and Linux, no extra tools).
+let audioWin = null;
+async function playInWindow(f, v) {
+  const { BrowserWindow } = await import('electron');
+  if (!audioWin || audioWin.isDestroyed()) {
+    audioWin = new BrowserWindow({ show: false, width: 1, height: 1, webPreferences: { sandbox: true, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false } });
+    await audioWin.loadURL('data:text/html,<meta charset=utf-8><title>sound</title>');
+  }
+  const url = JSON.stringify(pathToFileURL(f).href);
+  await audioWin.webContents.executeJavaScript(`(()=>{const a=new Audio(${url});a.volume=${v};a.play().catch(()=>{});})()`);
+}
 
 let dir = null, last = 0;
 export function initSounds(userData) { dir = path.join(userData, 'sounds'); }
 function file(tone) {
-  if (tone.startsWith('sys:')) { const f = `/System/Library/Sounds/${tone.slice(4)}.aiff`; return fs.existsSync(f) ? f : null; }
+  if (tone.startsWith('sys:')) { if (!isMac) return null; const f = `/System/Library/Sounds/${tone.slice(4)}.aiff`; return fs.existsSync(f) ? f : null; }
   if (!SOUNDS[tone]) return null;
   const f = path.join(dir, `${tone}-v${VERSION}.wav`);
   if (!fs.existsSync(f)) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, render(SOUNDS[tone])); }
@@ -65,13 +79,14 @@ function file(tone) {
 }
 // tone: an id from TONES. volume 0–1. force skips the "not twice in a row" guard (used by the Settings preview).
 export function playSound(tone, { volume = 0.7, force = false } = {}) {
-  if (!dir || process.platform !== 'darwin') return;
+  if (!dir) return;
   const now = Date.now();
   if (!force && now - last < 1500) return; // several chats at once → one chime, not a pile-up
   try {
     const f = file(String(tone || '')); if (!f) return;
     last = now;
     const v = Math.max(0, Math.min(1, Number(volume) || 0)); if (!v) return;
-    spawn('afplay', ['-v', String(v), f], { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+    if (isMac) spawn('afplay', ['-v', String(v), f], { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+    else playInWindow(f, v).catch(() => {});
   } catch {}
 }

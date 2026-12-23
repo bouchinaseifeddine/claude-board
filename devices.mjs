@@ -4,16 +4,19 @@ import { nativeImage } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isMac, findBin } from './platform.mjs';
+import { adbCandidates } from './tools.mjs';
 
 const HOME = os.homedir();
 const first = (...ps) => ps.find((p) => p && fs.existsSync(p)) || null;
 const run = (bin, args, opts = {}) => new Promise((resolve, reject) =>
-  execFile(bin, args, { timeout: 15000, maxBuffer: 64 * 1024 * 1024, encoding: opts.encoding ?? 'utf8', ...opts }, (err, out, errOut) => (err ? reject(new Error(String(errOut || err.message).trim())) : resolve(out))));
+  execFile(bin, args, { windowsHide: true, timeout: 15000, maxBuffer: 64 * 1024 * 1024, encoding: opts.encoding ?? 'utf8', ...opts }, (err, out, errOut) => (err ? reject(new Error(String(errOut || err.message).trim())) : resolve(out))));
 
+// iOS simulators (xcrun/idb) only exist on macOS; elsewhere only adb is probed
 const tools = () => ({
-  xcrun: first('/usr/bin/xcrun'),
-  idb: first(path.join(HOME, '.local/bin/idb'), '/opt/homebrew/bin/idb', '/usr/local/bin/idb'),
-  adb: first(process.env.ANDROID_HOME && path.join(process.env.ANDROID_HOME, 'platform-tools/adb'), path.join(HOME, 'Library/Android/sdk/platform-tools/adb'), '/opt/homebrew/bin/adb', '/usr/local/bin/adb'),
+  xcrun: isMac ? first('/usr/bin/xcrun') : null,
+  idb: isMac ? first(path.join(HOME, '.local/bin/idb'), '/opt/homebrew/bin/idb', '/usr/local/bin/idb') : null,
+  adb: findBin('adb', adbCandidates({ home: HOME })),
 });
 
 const sizes = new Map(); // id -> { w, h (pixels), pw, ph (points) }
@@ -95,7 +98,7 @@ export async function input(id, a) {
   throw new Error('Unknown action');
 }
 
-export async function openSimulatorApp() { return run('/usr/bin/open', ['-a', 'Simulator']); }
+export async function openSimulatorApp() { if (!isMac) throw new Error('iOS simulators need a Mac.'); return run('/usr/bin/open', ['-a', 'Simulator']); }
 
 function splitId(id) {
   const i = String(id).indexOf(':');

@@ -10,10 +10,13 @@ It sits next to Claude Code rather than replacing it: chats are the same session
 
 ## Install
 
-You need a Mac with Apple Silicon (M1 or newer) and [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in. Intel Macs, Windows and Linux aren't supported yet.
+You need [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in, and one of: a Mac (Apple Silicon or Intel), Windows 10/11 (x64) or Linux (x64). **Windows and Linux are in beta from version 1.2**: they have not had much testing on real machines yet, so please report problems.
 
-1. Download the latest app from [Releases](https://github.com/bouchinaseifeddine/claude-board/releases/latest) and move it to `/Applications`.
-2. Open it once. macOS blocks it the first time, because the app isn't notarised by Apple yet (that needs a paid Apple developer account). Go to *System Settings → Privacy & Security* and click *Open Anyway*. If you'd rather not, [build it from source](#run-it-from-source).
+1. Download the latest app for your system from [Releases](https://github.com/bouchinaseifeddine/claude-board/releases/latest).
+   - **Mac:** the `mac` zip for your chip; move the app to `/Applications`.
+   - **Windows:** the `.exe` installer. The app is not code-signed yet, so SmartScreen warns on first start: click *More info → Run anyway*.
+   - **Linux:** the `.AppImage` (make it executable and run it; it updates itself) or the `.deb`. Secrets are stored safely only with a keyring such as gnome-keyring or KWallet installed.
+2. **Mac only:** open it once. macOS blocks it the first time, because the app isn't notarised by Apple yet (that needs a paid Apple developer account). Go to *System Settings → Privacy & Security* and click *Open Anyway*. If you'd rather not, [build it from source](#run-it-from-source).
 3. Your Claude Code chats show up on the board. Pick the features you want on the welcome screen, and you're done.
 
 From version 1.1 on, Claude Board updates itself: when a new release is out you get an **Update** button, and one click downloads it from GitHub, swaps the app and restarts it. Your chats, cards and settings stay. (Version 1.0.0 doesn't have this yet, so download 1.1 once by hand.)
@@ -45,7 +48,7 @@ Some features use tools you may already have. Without them, the rest of the app 
 | Feature | Needs |
 | --- | --- |
 | Pull / merge request badges | [`gh`](https://cli.github.com) (GitHub) or [`glab`](https://gitlab.com/gitlab-org/cli) (GitLab), signed in |
-| iOS simulators | Xcode, plus [`idb`](https://fbidb.io) for input |
+| iOS simulators (Mac only) | Xcode, plus [`idb`](https://fbidb.io) for input |
 | Android emulators | `adb` (Android SDK platform tools) |
 | Phone access from outside your home | [Tailscale](https://tailscale.com) on the Mac and the phone |
 | Voice input | whisper.cpp, see below |
@@ -61,7 +64,7 @@ Then press the mic in any chat, talk, and pause.
 
 ## Run it from source
 
-Requires macOS, Node.js 20+ and Claude Code installed and signed in.
+Requires Node.js 20+ and Claude Code installed and signed in.
 
 ```bash
 npm install
@@ -71,6 +74,7 @@ npm start
 ## Build the app
 
 ```bash
+npm run dist:win   # or dist:linux
 npx electron-builder --mac dir
 codesign --force --deep --sign - "dist/mac-arm64/Claude Board.app"
 ```

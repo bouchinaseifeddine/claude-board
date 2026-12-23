@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { isInside } from './platform.mjs';
 
 const sh = (bin, args, cwd, timeout = 20000) => new Promise((resolve) =>
   execFile(bin, args, { cwd, timeout, maxBuffer: 32e6 }, (err, out) => resolve(err ? '' : String(out).trim())));
@@ -49,8 +50,8 @@ function chatActivity(file, from, to) {
 
 export async function gather({ projectsDir, sessions, board, from, to, scope }) {
   const proj = board.projects.find((p) => p.id === board.activeProject) || board.projects[0];
-  const inProject = (cwd) => !!cwd && ((proj.root && cwd.startsWith(proj.root)) || proj.repos.some((r) => cwd === r.path || cwd.startsWith(r.path + '/') || path.basename(cwd).startsWith(r.name + '-')));
-  const repoName = (cwd) => { for (const p of board.projects) for (const r of p.repos) if (cwd === r.path || cwd?.startsWith(r.path + '/') || path.basename(cwd || '').startsWith(r.name + '-')) return r.name; return path.basename(cwd || '') || 'home'; };
+  const inProject = (cwd) => !!cwd && ((proj.root && isInside(cwd, proj.root)) || proj.repos.some((r) => isInside(cwd, r.path) || path.basename(cwd).startsWith(r.name + '-')));
+  const repoName = (cwd) => { for (const p of board.projects) for (const r of p.repos) if ((cwd && isInside(cwd, r.path)) || path.basename(cwd || '').startsWith(r.name + '-')) return r.name; return path.basename(cwd || '') || 'home'; };
   const cardOf = (id) => board.cards.find((c) => c.sessionId === id);
 
   // 1) Claude chats touched in the window

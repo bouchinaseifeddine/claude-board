@@ -928,3 +928,7 @@ body.resizing .resizer.active { pointer-events: auto; }
 .tool.thinking summary b { font-weight: 500; color: var(--muted); font-style: italic; }
 .tool.thinking .think-body { margin: 0 10px 8px; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
 .tool.thinking .think-body p { margin: 0 0 6px; }
+
+/* ---------- Windows / Linux: native window buttons sit on the right, no traffic-light gap on the left ---------- */
+[data-platform="win32"] .bar, [data-platform="linux"] .bar { padding-right: 150px; }
+[data-platform="win32"] .onb-skip, [data-platform="linux"] .onb-skip { right: 160px; }

@@ -1,0 +1,30 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-14, script: 'dist:mac' }
+          - { os: windows-latest, script: 'dist:win' }
+          - { os: ubuntu-latest, script: 'dist:linux' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      # mac: one arm64 runner builds both arm64 and x64 zips (cross-arch); the x64 SDK binary is pulled in below
+      - name: Add x64 Claude SDK binary (mac)
+        if: runner.os == 'macOS'
+        run: npm install --no-save --force @anthropic-ai/claude-agent-sdk-darwin-x64
+      - run: npx electron-builder --${{ runner.os == 'macOS' && 'mac --arm64 --x64' || runner.os == 'Windows' && 'win --x64' || 'linux --x64' }} --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'

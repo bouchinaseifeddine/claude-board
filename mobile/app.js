@@ -1,4 +1,4 @@
-// Claude Board for your phone. Talks to Claude Board on your Mac over your Wi-Fi.
+// Claude Board for your phone. Talks to Claude Board on your computer over your Wi-Fi.
 {
 const $ = (s) => document.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -315,7 +315,7 @@ async function renderDevices() {
   $('#devpick').innerHTML = devList.map((d) => `<button class="pill${d.id === devSel ? ' on' : ''}" data-id="${esc(d.id)}">${esc(d.name)}</button>`).join('');
   $$('#devpick .pill').forEach((b) => (b.onclick = () => { devSel = b.dataset.id; renderDevices(); }));
   const w = $('#devwrap');
-  if (!devSel) { w.innerHTML = '<div class="empty">No simulator, emulator or browser page is open on your Mac. When Claude starts one, it shows up here.</div>'; setTimeout(() => gen === devGen && tab === 'devices' && renderDevices(), 5000); return; }
+  if (!devSel) { w.innerHTML = '<div class="empty">No simulator, emulator or browser page is open on your computer. When Claude starts one, it shows up here.</div>'; setTimeout(() => gen === devGen && tab === 'devices' && renderDevices(), 5000); return; }
   const d = devList.find((x) => x.id === devSel);
   if (d.kind === 'browser') {
     w.innerHTML = `<div class="devctrl"><button class="btn" data-b="back">‹</button><input class="urlbar" value="${esc(d.url || '')}" placeholder="Address" inputmode="url" enterkeyhint="go" autocapitalize="off" spellcheck="false"><button class="btn" data-b="reload">⟳</button></div>
@@ -392,7 +392,7 @@ $('#dailyCopy').onclick = async () => {
   catch { if (navigator.share) navigator.share({ text: t }).catch(() => {}); else toast('Copy is blocked here; select the text instead.'); }
 };
 
-// ---------- live updates from the Mac ----------
+// ---------- live updates from the computer ----------
 function connect() {
   const es = new EventSource('/api/events?t=' + encodeURIComponent(TOKEN));
   es.onopen = () => { $('#conn').className = 'conn on'; };
@@ -449,7 +449,7 @@ document.addEventListener('visibilitychange', async () => { if (!document.hidden
   try {
     B = await call('board:get'); runs = await call('runs:get');
     for (const p of await call('pending:list')) asks.set(p.id, p);
-  } catch (e) { return showPair(e.message === 'Not paired' ? 'This phone is no longer paired. Scan the QR code again.' : 'Cannot reach your Mac. Is Claude Board open, and is this phone on the same Wi-Fi?'); }
+  } catch (e) { return showPair(e.message === 'Not paired' ? 'This phone is no longer paired. Scan the QR code again.' : 'Cannot reach your computer. Is Claude Board open, and is this phone on the same Wi-Fi?'); }
   $('#pair').hidden = true; $('#shell').hidden = false;
   render(); connect(); loadSessions();
   call('chat:busyList').then((l) => { l.forEach((id) => busyElsewhere.add(id)); render(); }).catch(() => {});
@@ -490,7 +490,7 @@ async function onLimit(d) {
   const when = d.resetsAt ? new Date(d.resetsAt * (d.resetsAt < 1e12 ? 1000 : 1)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null;
   const r = d.note?.match(/resets [^·"\\]+/i)?.[0]?.trim();
   const msg = `${d.accountName} is out of usage${when ? ` until ${when}` : r ? ` (${r})` : ''}.`;
-  if (!other) { alert(msg + ' Add another Claude account on your Mac to keep going.'); return; }
+  if (!other) { alert(msg + ' Add another Claude account on your computer to keep going.'); return; }
   if (!confirm(`${msg}\n\nSwitch to "${other.name}" and let Claude continue?`)) return;
   try { await call('account:switchContinue', { accountId: other.id, cardId: d.cardId, resume: true }); toast(`Switched to ${other.name}. Claude is carrying on.`); }
   catch (e) { toast(e.message || String(e)); }

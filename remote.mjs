@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { isMac, findBin, run as runBin } from './platform.mjs';
+import { tailscaleCandidates } from './tools.mjs';
 
 // what the phone may do (no folder pickers, no opening things on the Mac, no account sign-in)
 const ALLOWED = new Set([
@@ -22,25 +24,23 @@ const isTailnet = (ip) => { const [a, b] = ip.split('.').map(Number); return a =
 export function lanAddresses() {
   const out = [];
   for (const [name, list] of Object.entries(os.networkInterfaces())) for (const a of list || [])
-    if (a.family === 'IPv4' && !a.internal && !(name.startsWith('utun') && isTailnet(a.address))) out.push({ name, address: a.address });
+    if (a.family === 'IPv4' && !a.internal && !(isTailnet(a.address) && (name.startsWith('utun') || !isMac))) out.push({ name, address: a.address });
   return out.sort((a, b) => (a.name === 'en0' ? -1 : b.name === 'en0' ? 1 : 0));
 }
 
-const TS_CLI = ['/Applications/Tailscale.app/Contents/MacOS/Tailscale', '/opt/homebrew/bin/tailscale', '/usr/local/bin/tailscale'];
 let tsCache = { at: 0, v: null };
 /** Is Tailscale installed and connected? Returns { installed, connected, ip, name }. */
 export async function tailscaleInfo() {
   if (process.env.CB_SHOT && process.env.CB_FAKE_TS) return JSON.parse(process.env.CB_FAKE_TS); // test hook
   if (Date.now() - tsCache.at < 4000 && tsCache.v) return tsCache.v;
-  const cli = TS_CLI.find((p) => fs.existsSync(p));
-  const installed = !!cli || fs.existsSync('/Applications/Tailscale.app');
+  const cli = findBin('tailscale', tailscaleCandidates());
+  const installed = !!cli || (isMac && fs.existsSync('/Applications/Tailscale.app'));
   let ip = null, name = null;
   for (const [ifname, list] of Object.entries(os.networkInterfaces()))
-    for (const a of list || []) if (a.family === 'IPv4' && ifname.startsWith('utun') && isTailnet(a.address)) ip = ip || a.address;
+    for (const a of list || []) if (a.family === 'IPv4' && (ifname.startsWith('utun') || !isMac) && isTailnet(a.address)) ip = ip || a.address;
   if (cli) {
     try {
-      const { execFile } = await import('node:child_process');
-      const out = await new Promise((res, rej) => execFile(cli, ['status', '--json'], { timeout: 2500 }, (e, so) => (e && !so ? rej(e) : res(so))));
+      const out = await runBin(cli, ['status', '--json'], { timeout: 2500 }).then((r) => r.stdout, (e) => (e.stdout ? e.stdout : Promise.reject(e)));
       const j = JSON.parse(out);
       if (j.BackendState === 'Running' && j.Self) {
         ip = (j.Self.TailscaleIPs || []).find((x) => x.includes('.')) || ip;
