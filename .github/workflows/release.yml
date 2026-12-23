@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-14, script: 'dist:mac' }
+          - { os: macos-latest, script: 'dist:mac' }
           - { os: windows-latest, script: 'dist:win' }
           - { os: ubuntu-latest, script: 'dist:linux' }
     runs-on: ${{ matrix.os }}
@@ -48,7 +48,10 @@ jobs:
           esac
           ls dist | tee -a smoke-report.txt
           "$SDK" --version | tee -a smoke-report.txt
-          perl -e 'alarm 90; exec @ARGV' -- $RUN "$APP" $EXTRA || true
+          # start the app in the background and wait up to 90s for its screenshot (it quits by itself after taking it)
+          $RUN "$APP" $EXTRA > smoke-app.log 2>&1 &
+          for i in $(seq 1 90); do [ -s "$CB_SHOT" ] && break; sleep 1; done
+          sleep 2; cat smoke-app.log | tail -40 | tee -a smoke-report.txt
           test -s "$CB_SHOT"
           cat "$CB_SHOT.json" | tee -a smoke-report.txt
       - name: Upload smoke results
@@ -60,4 +63,5 @@ jobs:
             smoke-*.png
             smoke-*.json
             smoke-report.txt
+            smoke-app.log
           if-no-files-found: warn
