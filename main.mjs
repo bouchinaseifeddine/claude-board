@@ -22,6 +22,7 @@ import { windowFor, gather as gatherDay, prompt as dailyPrompt } from './daily.m
 import { startSync, setWatched, busyCards } from './sync.mjs';
 import { planLimits, tokenUsage } from './usage.mjs';
 import { check as checkUpdate, install as installUpdate, REPO } from './updater.mjs';
+import { info as platformInfo } from './platform.mjs';
 import { initSounds, playSound, TONES } from './sounds.mjs';
 import { setBrowserHooks, startBridge, bridgeEnv, listBrowsers, browserFrame, browserInput, closeBrowser } from './browser.mjs';
 
@@ -660,6 +661,7 @@ function ipc() {
   handle('open:external', (url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
   handle('open:folder', (p) => { if (p && fs.existsSync(p)) shell.openPath(p); });
   handle('home:dir', () => HOME);
+  handle('platform:info', () => platformInfo());
   // pictures Claude links in a reply (screenshots it saved, images in the repo); desktop only, images only
   handle('file:image', (p) => {
     const f = path.resolve(String(p || '').replace(/^~(?=\/|$)/, HOME));

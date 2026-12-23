@@ -5,7 +5,8 @@
   "main": "main.mjs",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --mac dir"
+    "dist": "electron-builder --mac dir",
+    "test": "node --test"
   },
   "license": "MIT",
   "type": "commonjs",
@@ -42,6 +43,7 @@
       "devices.mjs",
       "remote.mjs",
       "preload.cjs",
+      "platform.mjs",
       "renderer/**",
       "mobile/**",
       "package.json"

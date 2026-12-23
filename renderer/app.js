@@ -1,5 +1,8 @@
 {
 const api = window.board;
+// OS differences live in platform.mjs (main process); the renderer gets a plain object
+let PLATFORM = { platform: '', arch: '', labels: {} };
+api.platformInfo().then((p) => { PLATFORM = p; document.documentElement.dataset.platform = p.platform; }).catch(() => {});
 const $ = (s) => document.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 // every model version Claude Code can run, by family; "Latest" follows Claude Code's own default for that family

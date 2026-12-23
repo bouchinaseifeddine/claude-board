@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('board', {
   openFolder: call('open:folder'),
   readImage: call('file:image'),
   homeDir: call('home:dir'),
+  platformInfo: call('platform:info'),
   filePath: (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
   accountAdd: call('account:add'),
   accountRemove: call('account:remove'),
