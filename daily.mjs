@@ -60,7 +60,7 @@ export async function gather({ projectsDir, sessions, board, from, to, scope }) 
     if ((s.lastModified || 0) < from) continue;
     if (scope === 'project' && !inProject(s.cwd)) continue;
     let file = null;
-    for (const d of fs.readdirSync(projectsDir)) { const f = path.join(projectsDir, d, s.sessionId + '.jsonl'); if (fs.existsSync(f)) { file = f; break; } }
+    for (const d of (fs.existsSync(projectsDir) ? fs.readdirSync(projectsDir) : [])) { const f = path.join(projectsDir, d, s.sessionId + '.jsonl'); if (fs.existsSync(f)) { file = f; break; } }
     if (!file) continue;
     const a = chatActivity(file, from, to); if (!a) continue;
     const card = cardOf(s.sessionId);

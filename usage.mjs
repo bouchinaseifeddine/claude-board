@@ -63,7 +63,7 @@ export function tokenUsage(projectsDir, days = 7) { return (running ||= scanAll(
 async function scanAll(projectsDir, days) {
   const since = Date.now() - days * 86400000, today = dayKey(Date.now());
   const byDay = {}, bySession = {}, byModel = {};
-  for (const d of fs.readdirSync(projectsDir)) {
+  for (const d of (fs.existsSync(projectsDir) ? fs.readdirSync(projectsDir) : [])) {
     const dir = path.join(projectsDir, d);
     let files; try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')); } catch { continue; }
     for (const f of files) {

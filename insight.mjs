@@ -11,7 +11,7 @@ const sh = (bin, args, cwd, timeout = 20000) => new Promise((resolve) =>
 const fileCache = new Map(), qCache = new Map();
 function sessionFile(projectsDir, id) {
   if (fileCache.has(id) && fs.existsSync(fileCache.get(id))) return fileCache.get(id);
-  for (const d of fs.readdirSync(projectsDir)) {
+  for (const d of (fs.existsSync(projectsDir) ? fs.readdirSync(projectsDir) : [])) {
     const f = path.join(projectsDir, d, id + '.jsonl');
     if (fs.existsSync(f)) { fileCache.set(id, f); return f; }
   }

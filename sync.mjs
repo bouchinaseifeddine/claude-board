@@ -9,7 +9,7 @@ const watched = new Map(); // sessionId -> { cardId, file, offset, rest, lastGro
 let projectsDir = '', emit = () => {}, isOurs = () => false;
 
 function findFile(id) {
-  for (const d of fs.readdirSync(projectsDir)) { const f = path.join(projectsDir, d, id + '.jsonl'); if (fs.existsSync(f)) return f; }
+  for (const d of (fs.existsSync(projectsDir) ? fs.readdirSync(projectsDir) : [])) { const f = path.join(projectsDir, d, id + '.jsonl'); if (fs.existsSync(f)) return f; }
   return null;
 }
 // which chats to follow: the cards on the board plus whatever chat is open on a screen
