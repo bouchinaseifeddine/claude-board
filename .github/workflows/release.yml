@@ -28,3 +28,36 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # smoke test: start the built app on this OS, screenshot it, and check the bundled Claude Code runs
+      - name: Smoke test
+        shell: bash
+        env:
+          CB_SHOT: ${{ github.workspace }}/smoke-${{ runner.os }}.png
+          CB_WAIT: '8000'
+          CB_EVAL: "({platform: document.documentElement.dataset.platform, title: document.title, bar: !!document.querySelector('.bar'), errors: window.__cbErrors || []})"
+        run: |
+          set -x
+          case "$RUNNER_OS" in
+            Linux)   APP="dist/linux-unpacked/claude-board"; SDK="dist/linux-unpacked/resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/claude"
+                     sudo apt-get update -qq && sudo apt-get install -y -qq xvfb file >/dev/null
+                     RUN="xvfb-run -a"; EXTRA="--no-sandbox" ;;
+            Windows) APP="dist/win-unpacked/Claude Board.exe"; SDK="dist/win-unpacked/resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe"; RUN=""; EXTRA="" ;;
+            macOS)   APP="dist/mac-arm64/Claude Board.app/Contents/MacOS/Claude Board"; SDK="dist/mac-arm64/Claude Board.app/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude"; RUN=""; EXTRA=""
+                     X64="dist/mac/Claude Board.app/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-x64/claude"
+                     ls "$X64" && file "$X64" | tee -a smoke-report.txt ;;
+          esac
+          ls dist | tee -a smoke-report.txt
+          "$SDK" --version | tee -a smoke-report.txt
+          perl -e 'alarm 90; exec @ARGV' -- $RUN "$APP" $EXTRA || true
+          test -s "$CB_SHOT"
+          cat "$CB_SHOT.json" | tee -a smoke-report.txt
+      - name: Upload smoke results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ runner.os }}
+          path: |
+            smoke-*.png
+            smoke-*.json
+            smoke-report.txt
+          if-no-files-found: warn
