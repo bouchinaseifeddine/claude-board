@@ -18,6 +18,12 @@
       <svg class="i" viewBox="0 0 16 16"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
     </button>
 
+    <div class="nav-tools">
+      <button class="nav-item" id="dailyBtn" title="Write my daily sync update"><svg class="i" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10.5" rx="1.5"/><path d="M2.5 6.5h11M5.5 1.5v3M10.5 1.5v3"/></svg><span>Daily sync</span><span class="nudge-dot" aria-hidden="true"></span></button>
+      <button class="nav-item" id="planeBtn" hidden title="Start chats from your tickets"><svg class="i" viewBox="0 0 16 16"><path d="M2.5 5.5V4a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v1.5a2.5 2.5 0 0 0 0 5V12a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-1.5a2.5 2.5 0 0 0 0-5z"/></svg><span>Tickets</span></button>
+      <button class="nav-item" id="devicesBtn" title="Claude's browser, simulators and emulators"><svg class="i" viewBox="0 0 16 16"><rect x="4.5" y="1.5" width="7" height="13" rx="1.5"/><path d="M7 12.5h2"/></svg><span>Devices</span></button>
+    </div>
+
     <div class="nav-section">
       <div class="nav-label">Projects <button class="icon-btn sm" id="addProject" title="New project" aria-label="New project"><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button></div>
       <div id="projectList"></div>
@@ -36,6 +42,7 @@
   <!-- workspace -->
   <main class="main">
     <header class="bar drag">
+      <button class="icon-btn" id="toggleTray" title="Show or hide your chats list" aria-label="Show or hide chats list" aria-pressed="false"><svg class="i" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6 2.5v11"/></svg></button>
       <div class="crumbs">
         <span class="pico" id="crumbIcon"></span>
         <b id="crumbProject">Project</b>
@@ -45,14 +52,10 @@
       <div class="tabs" role="tablist">
         <button class="tab on" data-view="board" role="tab"><svg class="i" viewBox="0 0 16 16"><rect x="2" y="2.5" width="3.5" height="11" rx="1"/><rect x="6.25" y="2.5" width="3.5" height="7" rx="1"/><rect x="10.5" y="2.5" width="3.5" height="9" rx="1"/></svg>Board</button>
         <button class="tab" data-view="list" role="tab"><svg class="i" viewBox="0 0 16 16"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg>List</button>
-        <button class="tab" data-view="devices" role="tab"><svg class="i" viewBox="0 0 16 16"><rect x="4.5" y="1.5" width="7" height="13" rx="1.5"/><path d="M7 12.5h2"/></svg>Devices</button>
       </div>
       <div class="bar-right">
         <label class="search"><svg class="i" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><input id="search" placeholder="Search  ⌘F" spellcheck="false"></label>
         <button class="btn upd-btn" id="updateBtn" hidden title="A new version of Claude Board is ready"><span class="upd-dot"></span>Update</button>
-        <button class="btn" id="dailyBtn" title="Write my daily sync update"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg>Daily sync</button>
-        <button class="btn" id="toggleTray" title="Show or hide your chats list"><svg class="i" viewBox="0 0 16 16"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Chats</button>
-        <button class="btn" id="planeBtn" hidden title="Start chats from your tickets"><svg class="i" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"/></svg>Tickets</button>
         <button class="btn accent" id="newChat"><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New chat</button>
       </div>
     </header>
@@ -83,7 +86,6 @@
           <span class="peek-acct" id="chatAcct"></span>
           <span class="spacer"></span>
           <button class="btn ghost sm" id="chatChanges" hidden title="Review the files Claude changed in this chat">± Changes</button>
-          <button class="btn ghost sm" id="chatSummary" hidden title="Explain Claude's last reply in plain words">✦ Summary</button>
           <button class="btn ghost sm" id="chatBrowser" hidden title="See the page Claude has open">◍ Browser</button>
           <button class="icon-btn" id="chatFolder" title="Open the folder in Finder" aria-label="Open folder"><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg></button>
           <button class="icon-btn" id="chatMenu" title="More" aria-label="More actions"><svg class="i" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".9"/><circle cx="8" cy="8" r=".9"/><circle cx="12.5" cy="8" r=".9"/></svg></button>
@@ -105,9 +107,12 @@
         </div>
         <div class="branch-line" id="chatBranch"></div>
         <div class="messages" id="messages"></div>
-        <div class="sumbox" id="sumBox" hidden>
-          <div class="sum-h"><b>✦ Last reply in plain words</b><span class="note" id="sumMeta"></span><span class="spacer"></span><button class="btn ghost sm" id="sumRefresh" type="button">Refresh</button><button class="icon-btn sm" id="sumToggle" type="button" aria-label="Close summary"><svg class="i" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-          <div class="sum-body" id="sumBody"></div>
+        <div class="sum-slot" id="sumSlot" hidden>
+          <button class="sum-btn" id="chatSummary" type="button" title="Explain Claude's last reply in plain words"><svg class="i" viewBox="0 0 16 16"><path d="M3 4h10M3 7h10M3 10h6"/></svg>Explain in plain words</button>
+          <div class="sumbox" id="sumBox" hidden>
+            <div class="sum-h"><b>In plain words</b><span class="note" id="sumMeta"></span><span class="spacer"></span><button class="btn ghost sm" id="sumRefresh" type="button">Refresh</button><button class="icon-btn sm" id="sumToggle" type="button" aria-label="Close summary"><svg class="i" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+            <div class="sum-body" id="sumBody"></div>
+          </div>
         </div>
         <div class="quick" id="quick" hidden></div>
         <form class="composer" id="composer">
@@ -226,7 +231,7 @@
       <section data-pane="features" hidden>
         <h3>Features</h3>
         <p class="lead">Claude Board sits on top of Claude Code. Turn on what helps you; everything else stays plain Claude.</p>
-        <div class="set-row"><div><b>Plain-language summaries</b><p>A ✦ Summary button in every chat. Press it to get Claude's last reply explained in easy words. It never runs by itself.</p></div>
+        <div class="set-row"><div><b>Plain-language summaries</b><p>An "Explain in plain words" button under Claude's last reply. Press it to get Claude's last reply explained in easy words. It never runs by itself.</p></div>
           <div class="seg" id="sSummary"><button data-v="tap">On</button><button data-v="off">Off</button></div></div>
         <div class="set-row"><div><b>Move cards automatically</b><p>To In Progress when Claude starts, to Testing when it finishes.</p></div><label class="switch"><input type="checkbox" id="sAuto"><span></span></label></div>
         <div class="set-row"><div><b>Daily sync reminder</b><p>In the morning the Daily sync button lights up until you've written your update.</p></div><label class="switch"><input type="checkbox" id="sDaily"><span></span></label></div>
@@ -405,7 +410,7 @@
     <p class="onb-p sm">Start with our recommended setup, or choose yourself.</p>
     <div class="feat-grid">
       <label class="feat" data-f="summary"><div class="fv fv-sum"><i></i><i></i><i></i><i></i><i></i><b></b><b></b></div>
-        <div class="ft"><b>Long replies, in plain words</b><p>Claude's answers can get long and technical. Press ✦ Summary and we explain the last reply in easy language: what it did, the key points, what you need to do.</p></div>
+        <div class="ft"><b>Long replies, in plain words</b><p>Claude's answers can get long and technical. Press "Explain in plain words" under a reply and we explain the last reply in easy language: what it did, the key points, what you need to do.</p></div>
         <span class="switch"><input type="checkbox" id="ofSummary"><span></span></span></label>
       <label class="feat" data-f="auto"><div class="fv fv-move"><span></span><span></span><span></span><em></em></div>
         <div class="ft"><b>Cards move themselves</b><p>When Claude starts working the card jumps to In Progress, and to Testing when it's finished.</p></div>
@@ -510,6 +515,7 @@
 <div class="coach" id="coach" hidden>
   <div class="coach-hole" id="coachHole"></div>
   <div class="coach-card" id="coachCard" role="dialog" aria-live="polite">
+    <span class="coach-arrow" id="coachArrow" aria-hidden="true" hidden></span>
     <div class="coach-vis" id="coachVis"></div>
     <div class="coach-step" id="coachStep"></div>
     <h3 id="coachTitle"></h3>

@@ -31,6 +31,8 @@ function localizeForPlatform() {
 }
 const $ = (s) => document.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const SUM_SLOT = $('#sumSlot');                       // kept as a reference: it moves in and out of #messages
+const sumEl = (sel) => SUM_SLOT.querySelector(sel);
 // every model version Claude Code can run, by family; "Latest" follows Claude Code's own default for that family
 // (model list as of Nov 2026: update here when Anthropic ships a new one)
 const MODEL_FAMILIES = [
@@ -347,7 +349,8 @@ function renderHeader() {
   $$('.tab').forEach((t) => t.classList.toggle('on', t.dataset.view === view));
   $('#board').hidden = view !== 'board'; $('#list').hidden = view !== 'list'; $('#devices').hidden = view !== 'devices';
   $('#repoFilters').hidden = view === 'devices';
-  $('#tray').hidden = !B.settings.chatsTray; $('#toggleTray').classList.toggle('on', B.settings.chatsTray);
+  $('#tray').hidden = !B.settings.chatsTray; $('#toggleTray').classList.toggle('on', !!B.settings.chatsTray); $('#toggleTray').setAttribute('aria-pressed', String(!!B.settings.chatsTray));
+  $('#devicesBtn').classList.toggle('on', view === 'devices');
 }
 function renderFilters() {
   const p = P(), el = $('#repoFilters'); el.innerHTML = '';
@@ -669,9 +672,13 @@ function closeChat() {
   api.watchChat({}).catch(() => {}); $('#busyNote')?.remove();
   openId = null; sumState.sid = null; $('#chat').hidden = true; render();
 }
-function updateComposer() { const r = !!runs[openId]; $('#stop').hidden = !r; $('#sendBtn').disabled = r; }
+function updateComposer() { const r = !!runs[openId]; $('#stop').hidden = !r; $('#sendBtn').disabled = r; placeSumSlot(); }
 const nearBottom = () => { const b = $('#messages'); return b.scrollHeight - b.scrollTop - b.clientHeight < 140; };
-function append(node) { const stick = nearBottom(); $('#messages').append(node); if (stick) $('#messages').scrollTop = 1e9; }
+function append(node) {
+  const box = $('#messages'), stick = nearBottom(); box.append(node);
+  if (SUM_SLOT.parentNode === box && node !== SUM_SLOT) box.append(SUM_SLOT); // stays under the last message
+  if (stick) box.scrollTop = 1e9;
+}
 function textOfContent(content) { return typeof content === 'string' ? content : (content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n'); }
 function isNoise(t) { return !t || /^\s*<(system-reminder|command-|local-command|bash-|task-notification|user-prompt)/.test(t) || t.startsWith('Caveat:'); }
 function toolSummary(name, input = {}) {
@@ -1507,6 +1514,7 @@ $('#themeQuick').onclick = () => {
 $('#search').oninput = () => render();
 $$('.tab').forEach((t) => (t.onclick = () => { view = t.dataset.view; render(); }));
 $('#toggleTray').onclick = () => { B.settings.chatsTray = !B.settings.chatsTray; persist(); render(); };
+$('#devicesBtn').onclick = () => { view = 'devices'; render(); };
 $$('#trayScope button').forEach((b) => (b.onclick = () => { trayScope = b.dataset.scope; renderTray(); }));
 $('#newChat').onclick = () => openNew();
 addEventListener('keydown', (e) => {
@@ -1755,46 +1763,55 @@ setInterval(() => loadTokens(), 10 * 60000);
 api.onRunState(({ state }) => { if (state === 'idle' || state === null) { clearTimeout(usage.t); usage.t = setTimeout(() => loadLimits(), 3000); } });
 
 // ---------- plain-language chat summaries ----------
+// The "Explain in plain words" action sits right under Claude's last reply (like the copy / retry
+// row in chat apps) and the summary opens in place, so it reads as part of the conversation.
 const SUM_LONG = 50;                                  // messages before a chat counts as "long"
 const sumState = { sid: null, req: 0, data: null };
+function placeSumSlot() {
+  const box = $('#messages'), card = cardById(openId), running = !!runs[openId];
+  const on = !!card?.sessionId && B.settings.summary !== 'off' && !running && !!box.querySelector('.msg.assistant');
+  if (running) sumEl('#sumBox').hidden = true;        // a new reply is coming; the old summary is stale
+  SUM_SLOT.hidden = !on;
+  sumEl('#chatSummary').hidden = !sumEl('#sumBox').hidden;
+  if (on && box.lastElementChild !== SUM_SLOT) { const stick = nearBottom(); box.append(SUM_SLOT); if (stick) box.scrollTop = 1e9; }
+}
 async function initSummary(card) {
-  // only ever runs when you press ✦ Summary
-  const btn = $('#chatSummary');
-  $('#sumBox').hidden = true; $('#sumBody').innerHTML = '';
+  // only ever runs when you press the button
+  sumEl('#sumBox').hidden = true; sumEl('#sumBody').innerHTML = '';
   sumState.sid = card?.sessionId || null; sumState.data = null;
-  btn.hidden = B.settings.summary === 'off' || !sumState.sid;
+  placeSumSlot();
 }
 async function makeSummary(card, fresh = false) {
-  const req = ++sumState.req, sid = card.sessionId, box = $('#sumBox'), body = $('#sumBody');
-  box.hidden = false; box.classList.remove('folded');
+  const req = ++sumState.req, sid = card.sessionId, box = sumEl('#sumBox'), body = sumEl('#sumBody');
+  box.hidden = false; sumEl('#chatSummary').hidden = true;
   body.className = 'sum-body loading';
   body.innerHTML = '<p class="note">Reading Claude\'s last reply and putting it in plain words…</p>';
-  $('#sumMeta').textContent = 'writing…'; $('#sumRefresh').disabled = true;
+  sumEl('#sumMeta').textContent = 'writing…'; sumEl('#sumRefresh').disabled = true;
+  $('#messages').scrollTop = 1e9;
   try {
     const r = await api.summary({ sessionId: sid, title: card.title, lang: B.settings.dailyLang || 'en', fresh, reqId: req });
     if (sumState.sid !== sid) return;
     sumState.data = r; showSummary(r, r.count);
-  } catch (e) { if (sumState.sid === sid) { body.className = 'sum-body'; body.innerHTML = `<p class="sysline err">${esc(cleanErr(e))}</p>`; $('#sumMeta').textContent = ''; } }
-  finally { $('#sumRefresh').disabled = false; }
+  } catch (e) { if (sumState.sid === sid) { body.className = 'sum-body'; body.innerHTML = `<p class="sysline err">${esc(cleanErr(e))}</p>`; sumEl('#sumMeta').textContent = ''; } }
+  finally { sumEl('#sumRefresh').disabled = false; }
 }
 function showSummary(r, total) {
-  $('#sumBox').hidden = false;
-  const b = $('#sumBody'); b.className = 'sum-body'; b.innerHTML = md(r.text);
+  const stick = nearBottom();
+  sumEl('#sumBox').hidden = false; sumEl('#chatSummary').hidden = true;
+  const b = sumEl('#sumBody'); b.className = 'sum-body'; b.innerHTML = md(r.text);
   const extra = (total ?? r.count) - r.count;
-  $('#sumMeta').textContent = `${r.earlier ? 'previous reply (Claude is still on your latest message) · ' : ''}${ago(r.at) === 'now' ? 'just now' : ago(r.at) + ' ago'}${extra > 0 ? ` · ${extra} new message${extra === 1 ? '' : 's'} since` : ''}`;
+  sumEl('#sumMeta').textContent = `${r.earlier ? 'previous reply (Claude is still on your latest message) · ' : ''}${ago(r.at) === 'now' ? 'just now' : ago(r.at) + ' ago'}${extra > 0 ? ` · ${extra} new message${extra === 1 ? '' : 's'} since` : ''}`;
+  if (stick) $('#messages').scrollTop = 1e9;
 }
 api.onSummary(({ sessionId, text }) => {
   if (sessionId !== sumState.sid || !text) return;
-  const b = $('#sumBody'); b.className = 'sum-body loading'; b.innerHTML = md(text);
+  const stick = nearBottom();
+  const b = sumEl('#sumBody'); b.className = 'sum-body loading'; b.innerHTML = md(text);
+  if (stick) $('#messages').scrollTop = 1e9;
 });
-$('#chatSummary').onclick = () => {
-  const card = cardById(openId); if (!card?.sessionId) return;
-  const box = $('#sumBox');
-  if (!box.hidden) { box.hidden = true; return; }
-  makeSummary(card); // cached on the Mac until Claude writes something new
-};
-$('#sumRefresh').onclick = () => { const c = cardById(openId); if (c) makeSummary(c, true); };
-$('#sumToggle').onclick = () => { $('#sumBox').hidden = true; };
+sumEl('#chatSummary').onclick = () => { const card = cardById(openId); if (card?.sessionId) makeSummary(card); }; // cached until Claude writes something new
+sumEl('#sumRefresh').onclick = () => { const c = cardById(openId); if (c) makeSummary(c, true); };
+sumEl('#sumToggle').onclick = () => { sumEl('#sumBox').hidden = true; sumEl('#chatSummary').hidden = false; };
 
 // ---------- daily sync reminder ----------
 function dayKey(d = new Date()) { return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
@@ -1850,7 +1867,7 @@ async function applyTour() {
   s.model = p.autoModel ? 'auto' : (!s.model || s.model === 'auto' ? 'default' : s.model);
   s.menuBar = p.menuBar; s.notify = p.menuBar;
   persist(); drawDailyNudge();
-  const on = [p.summary && 'the ✦ Summary button', p.autoMove && 'cards that move themselves', p.dailyReminder && 'the daily sync reminder', p.browser && "Claude's browser", p.phone && 'your phone', p.usageWarn && 'usage warnings', p.autoModel && 'auto model', p.menuBar && 'the menu bar and notifications'].filter(Boolean);
+  const on = [p.summary && 'plain-words summaries', p.autoMove && 'cards that move themselves', p.dailyReminder && 'the daily sync reminder', p.browser && "Claude's browser", p.phone && 'your phone', p.usageWarn && 'usage warnings', p.autoModel && 'auto model', p.menuBar && 'the menu bar and notifications'].filter(Boolean);
   $('#onbSummary').textContent = on.length ? `Turned on: ${on.join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : 'Everything extra is off. Claude Board is just your board now.';
   $('#onbPhone').hidden = true;
   if (p.phone !== tour.phoneWas || p.phone) {
@@ -2333,17 +2350,17 @@ function coachSteps(p) {
   const st = [
     { el: '#board', title: 'This is your board', text: 'Every card is one Claude Code chat. The columns show where each one stands: To Do, In Progress, Testing and Done. Drag a card to move it, click it to open the chat.', vis: 'auto' },
     { el: '#newChat', title: 'Start a chat', text: 'Opens a new chat right away. Tell Claude what to do; the card appears on the board and gets its name from Claude after the first reply.' },
-    { el: '#toggleTray', title: 'Chats you already have', text: 'Chats you started in the terminal or the Claude app are listed here. Drag one onto the board to keep track of it. Nothing to migrate.' },
+    { el: '#toggleTray', title: 'Chats you already have', text: 'This button opens the list of chats you started in the terminal or the Claude app. Drag one onto the board to keep track of it. Nothing to migrate.' },
   ];
   if (p.autoMove) st.push({ el: '#board', title: 'Cards move themselves', text: 'When Claude starts working, the card jumps to In Progress; when it finishes, to Testing. A card that needs your answer or approval lights up so you see it straight away.', vis: 'auto' });
-  if (p.summary) st.push({ title: '✦ Summary: long replies in plain words', text: 'Open any chat and press ✦ Summary at the top. We explain Claude\'s last reply in easy language: what it did, the key points and what you need to do. It only runs when you press it.', vis: 'summary' });
+  if (p.summary) st.push({ title: 'Long replies in plain words', text: 'In any chat, press "Explain in plain words" under Claude\'s last reply. We explain it in easy language right there: what it did, the key points and what you need to do. It only runs when you press it.', vis: 'summary' });
   if (p.autoModel) st.push({ title: 'Auto model', text: 'Each message gets the right model and effort: Sonnet for quick questions, Opus for big changes. You can see what was picked in the chat, and choose a fixed model per chat if you like.', vis: 'model' });
   if (p.usageWarn) {
     st.push({ el: '#acctBtn', title: 'Switch accounts', text: 'Add your personal and work accounts and switch here in one click. If one hits its limit in the middle of a chat, we offer to continue the same chat on another account, with the full history.', vis: 'usage' });
     st.push({ el: '#usageMini', title: 'Keep an eye on your limits', text: 'Your 5-hour and weekly usage for the account in use. We warn you before you run out and tell you which account still has room.' });
   }
-  if (p.dailyReminder) st.push({ el: '#dailyBtn', title: 'Daily sync in one tap', text: 'Press this and we write your stand-up from yesterday\'s chats, commits and merge requests. On weekday mornings it lights up until you\'ve done it.', vis: 'daily' });
-  if (p.browser) st.push({ el: '.tab[data-view="devices"]', title: 'Claude\'s browser and your devices', text: 'When Claude opens a web page, you watch it live here and can take over, for example to log in. Your iOS simulators and Android emulators show up here too.', vis: 'browser' });
+  if (p.dailyReminder) st.push({ el: '#dailyBtn', title: 'Daily sync in one tap', text: 'Press Daily sync and we write your stand-up from yesterday\'s chats, commits and merge requests. On weekday mornings it lights up until you\'ve done it.', vis: 'daily' });
+  if (p.browser) st.push({ el: '#devicesBtn', title: 'Claude\'s browser and your devices', text: 'When Claude opens a web page, you watch it live here and can take over, for example to log in. Your iOS simulators and Android emulators show up here too.', vis: 'browser' });
   if (p.phone) st.push({ title: 'Your board on your phone', text: 'Open Settings → Phone access and scan the QR code. Away from home? Tailscale connects your phone safely, and "Keep this Mac awake" keeps the board running.', vis: 'phone' });
   if (p.menuBar) st.push({ title: 'Menu bar and notifications', text: 'The Claude Board icon in the menu bar shows what needs you, what\'s working and what finished. You also get a notification when Claude is done, even with the window closed.', vis: 'menubar' });
   st.push({ el: '#openSettings', title: 'Change anything, any time', text: 'Every feature can be turned on or off in Settings → Features, and you can replay this tour there too. Enjoy your board!', last: true });
@@ -2360,14 +2377,38 @@ function endCoach(done) {
   setTimeout(() => { $('#coach').hidden = true; $('#coach').classList.remove('leaving'); }, 260);
   if (!done) toast('You can take the tour again from Settings → Features.', 4000);
 }
+// Where the tour card goes, the way popover libraries (Floating UI, Shepherd, Driver.js) do it:
+// try the preferred side, flip to the other sides if it doesn't fit, shift along the edge to stay on
+// screen, and point an arrow at the target. A target that fills most of the window (the board) gets
+// the card centred over it instead; with no target the card is centred in the window.
+function coachPlace(r, cw, ch, prefer) {
+  const W = innerWidth, H = innerHeight, gap = 12, edge = 12;
+  const cx = (x) => Math.max(edge, Math.min(W - cw - edge, x)), cy = (y) => Math.max(edge, Math.min(H - ch - edge, y));
+  if (!r) return { x: (W - cw) / 2, y: (H - ch) / 2, side: null };
+  const vis = { left: Math.max(0, r.left), top: Math.max(0, r.top), right: Math.min(W, r.right), bottom: Math.min(H, r.bottom) };
+  if ((vis.right - vis.left) * (vis.bottom - vis.top) > W * H * 0.3)
+    return { x: cx((vis.left + vis.right - cw) / 2), y: cy((vis.top + vis.bottom - ch) / 2), side: null };
+  const fits = { bottom: H - r.bottom >= ch + gap + edge, top: r.top >= ch + gap + edge, right: W - r.right >= cw + gap + edge, left: r.left >= cw + gap + edge };
+  const opposite = { bottom: 'top', top: 'bottom', right: 'left', left: 'right' };
+  const order = [prefer, opposite[prefer], ...['bottom', 'right', 'top', 'left'].filter((x) => x !== prefer && x !== opposite[prefer])];
+  const side = order.find((x) => fits[x]);
+  const midX = r.left + r.width / 2, midY = r.top + r.height / 2;
+  if (side === 'bottom') return { x: cx(midX - cw / 2), y: r.bottom + gap, side };
+  if (side === 'top') return { x: cx(midX - cw / 2), y: r.top - gap - ch, side };
+  if (side === 'right') return { x: r.right + gap, y: cy(midY - ch / 2), side };
+  if (side === 'left') return { x: r.left - gap - cw, y: cy(midY - ch / 2), side };
+  return { x: (W - cw) / 2, y: (H - ch) / 2, side: null };
+}
 function coachShow() {
   const st = coach.steps[coach.i], n = coach.steps.length;
-  const target = st.el && $(st.el), r = target && target.getBoundingClientRect();
-  const hole = $('#coachHole'), card = $('#coachCard'), ok = r && r.width > 4 && r.height > 4;
+  const target = st.el && $(st.el);
+  target?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  const r = target && target.getBoundingClientRect();
+  const hole = $('#coachHole'), card = $('#coachCard'), ok = !!r && r.width > 4 && r.height > 4;
   $('#coach').classList.toggle('noel', !ok);
   if (ok) {
     const pad = 6, top = Math.max(6, r.top - pad), left = Math.max(6, r.left - pad);
-    Object.assign(hole.style, { top: top + 'px', left: left + 'px', width: Math.min(innerWidth - left - 6, r.width + pad * 2) + 'px', height: Math.min(innerHeight - top - 6, r.height + pad * 2) + 'px' });
+    Object.assign(hole.style, { top: top + 'px', left: left + 'px', width: Math.min(innerWidth - left - 6, r.right + pad - left) + 'px', height: Math.min(innerHeight - top - 6, r.bottom + pad - top) + 'px' });
   }
   $('#coachStep').textContent = `${coach.i + 1} of ${n}`;
   $('#coachTitle').textContent = st.title; $('#coachText').textContent = st.text;
@@ -2376,22 +2417,18 @@ function coachShow() {
   $('#coachBack').hidden = coach.i === 0;
   $('#coachNext').textContent = st.last ? 'Finish' : 'Next';
   $('#coachSkip').hidden = !!st.last;
-  // place the card next to the highlighted part, or in the middle
   card.style.visibility = 'hidden'; card.classList.remove('in');
   requestAnimationFrame(() => {
-    const cw = card.offsetWidth, ch = card.offsetHeight, m = 14;
-    let x = (innerWidth - cw) / 2, y = (innerHeight - ch) / 2;
-    if (ok) {
-      const below = r.bottom + m + ch < innerHeight, above = r.top - m - ch > 0, right = r.right + m + cw < innerWidth, left = r.left - m - cw > 0;
-      if (r.height > innerHeight * 0.5 && right) { x = r.right + m; y = r.top + 40; }
-      else if (r.height > innerHeight * 0.5) { x = r.left + 40; y = r.top + 60; }
-      else if (below) { x = r.left + r.width / 2 - cw / 2; y = r.bottom + m; }
-      else if (above) { x = r.left + r.width / 2 - cw / 2; y = r.top - m - ch; }
-      else if (right) { x = r.right + m; y = r.top; }
-      else if (left) { x = r.left - m - cw; y = r.top; }
-    }
-    card.style.left = Math.max(12, Math.min(innerWidth - cw - 12, x)) + 'px';
-    card.style.top = Math.max(12, Math.min(innerHeight - ch - 12, y)) + 'px';
+    // measure the card as laid out (transforms don't change offsetWidth/offsetHeight)
+    const cw = card.offsetWidth, ch = card.offsetHeight;
+    const prefer = target?.closest('.nav') ? 'right' : 'bottom';
+    const p = coachPlace(ok ? r : null, cw, ch, prefer);
+    card.style.left = Math.round(p.x) + 'px'; card.style.top = Math.round(p.y) + 'px';
+    card.dataset.side = p.side || '';
+    const arrow = $('#coachArrow');
+    arrow.hidden = !p.side;
+    if (p.side === 'bottom' || p.side === 'top') arrow.style.cssText = `left:${Math.max(18, Math.min(cw - 18, r.left + r.width / 2 - p.x))}px`;
+    else if (p.side) arrow.style.cssText = `top:${Math.max(18, Math.min(ch - 18, r.top + r.height / 2 - p.y))}px`;
     card.style.visibility = ''; void card.offsetWidth; card.classList.add('in');
   });
 }
