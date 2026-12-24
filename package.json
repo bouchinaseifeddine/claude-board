@@ -1,6 +1,6 @@
 {
   "name": "claude-board",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "A sprint board for your Claude Code chats",
   "main": "main.mjs",
   "scripts": {
@@ -122,6 +122,8 @@
         }
       ],
       "artifactName": "Claude-Board-${version}-linux-x64.${ext}"
-    }
+    },
+    "afterPack": "build/after-pack.cjs",
+    "afterAllArtifactBuild": "build/after-all-artifacts.cjs"
   }
 }

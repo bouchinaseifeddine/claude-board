@@ -2495,8 +2495,8 @@ $('#udInstall').onclick = async () => {
   try { await api.installUpdate(); } catch (e) { $('#udProgText').textContent = cleanErr(e); $('#udInstall').disabled = false; $('#udLater').disabled = false; }
 };
 api.onUpdateProgress((p) => {
-  if (p.phase === 'download') { const pct = p.size ? Math.round((p.got / p.size) * 100) : 0; $('#udBar').style.width = pct + '%'; $('#udProgText').textContent = `Downloading… ${mb(p.got || 0)}${p.size ? ' of ' + mb(p.size) : ''}`; }
-  if (p.phase === 'unpack') { $('#udBar').style.width = '100%'; $('#udProgText').textContent = 'Checking the download…'; }
+  if (p.phase === 'download') { const pct = p.size ? Math.round((p.got / p.size) * 100) : 0; $('#udBar').style.width = pct + '%'; $('#udProgText').textContent = `${p.parts ? 'Downloading what changed' : 'Downloading'}… ${mb(p.got || 0)}${p.size ? ' of ' + mb(p.size) : ''}`; }
+  if (p.phase === 'unpack') { $('#udBar').style.width = '100%'; $('#udProgText').textContent = 'Checking and preparing the new version…'; }
   if (p.phase === 'restart') { $('#udBar').style.width = '100%'; $('#udProgText').textContent = `Installing ${p.version} and restarting…`; }
   if (p.phase === 'error') { $('#udProgText').textContent = p.message; $('#udInstall').disabled = false; $('#udLater').disabled = false; }
 });

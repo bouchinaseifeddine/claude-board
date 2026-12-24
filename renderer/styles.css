@@ -846,8 +846,8 @@ body.resizing .resizer.active { pointer-events: auto; }
 .upd-notes :first-child { margin-top: 0; } .upd-notes :last-child { margin-bottom: 0; }
 .upd-warn { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, #f5a524 14%, transparent); border: 1px solid color-mix(in srgb, #f5a524 45%, transparent); }
 .upd-prog { margin-top: 14px; display: grid; gap: 6px; }
-.upd-prog .bar { height: 8px; border-radius: 99px; background: var(--hover); overflow: hidden; }
-.upd-prog .bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #ffa86a, #f0502b); transition: width .25s; }
+.upd-track { height: 8px; border-radius: 99px; background: var(--hover); overflow: hidden; }
+.upd-track i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #ffa86a, #f0502b); transition: width .25s; }
 .upd-dlg .row.end { margin-top: 16px; }
 @media (prefers-reduced-motion: reduce) { .coach *, .upd-dlg * { animation: none !important; transition: none !important; } }
 /* 8 feature tiles: 4 across on wide windows, 2 on narrow ones */
@@ -941,5 +941,5 @@ body.resizing .resizer.active { pointer-events: auto; }
 .tool.thinking .think-body p { margin: 0 0 6px; }
 
 /* ---------- Windows / Linux: native window buttons sit on the right, no traffic-light gap on the left ---------- */
-[data-platform="win32"] .bar, [data-platform="linux"] .bar { padding-right: 150px; }
+[data-platform="win32"] header.bar, [data-platform="linux"] header.bar { padding-right: 150px; }
 [data-platform="win32"] .onb-skip, [data-platform="linux"] .onb-skip { right: 160px; }
