@@ -51,6 +51,10 @@
       "renderer/**",
       "mobile/**",
       "tools.mjs",
+      "worktree.mjs",
+      "pr.mjs",
+      "flow.mjs",
+      "ntfy.mjs",
       "package.json"
     ],
     "asarUnpack": [

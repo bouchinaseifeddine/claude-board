@@ -195,3 +195,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .msg.assistant .say { float: right; margin: -4px -6px 0 6px; width: 30px; height: 30px; border: 0; background: transparent; color: var(--muted); border-radius: 8px; }
 .msg.assistant .say.on { color: #f0502b; }
 .msg.assistant .say svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.chip.auto { color: #7c3aed; border-color: color-mix(in srgb, #7c3aed 40%, transparent); font-weight: 600; }
+.chip.queued { color: #b45309; }
+.chip.check.pass { color: #15803d; }
+.chip.check.fail { color: #fff; background: #dc2626; border-color: #dc2626; }

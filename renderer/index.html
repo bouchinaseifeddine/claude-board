@@ -85,6 +85,7 @@
           <span class="key" id="chatKey"></span>
           <span class="peek-acct" id="chatAcct"></span>
           <span class="spacer"></span>
+          <button class="btn ghost sm" id="chatPR" hidden title="Push this chat's branch and open a pull request">⇡ Open PR</button>
           <button class="btn ghost sm" id="chatChanges" hidden title="Review the files Claude changed in this chat">± Changes</button>
           <button class="btn ghost sm" id="chatBrowser" hidden title="See the page Claude has open">◍ Browser</button>
           <button class="icon-btn" id="chatFolder" title="Open the folder in Finder" aria-label="Open folder"><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg></button>
@@ -150,6 +151,7 @@
   <section><h3>Plan limits</h3><div id="usageAccts"><p class="note">Asking Claude Code…</p></div></section>
   <section><h3>Tokens, last 7 days <span class="note" id="usageTotals"></span></h3><div class="u-days" id="usageDays"></div><div class="u-models note" id="usageModels"></div></section>
   <section><h3>Chats that used the most <span class="seg sm" id="usageTopSeg"><button data-v="today" class="on">Today</button><button data-v="week">7 days</button></span></h3><div id="usageTop"></div></section>
+  <section id="usageCostSec" hidden><h3>Claude time per card <span class="note">this project · cost is the API-price estimate, not your bill</span></h3><div id="usageCost"></div></section>
   <p class="note">Tokens counted: new input, cache writes and output, from your chat files (cache reads are left out, they barely count toward limits). Limits come from Claude Code's own usage check and update every minute.</p>
 </dialog>
 
@@ -234,6 +236,13 @@
         <div class="set-row"><div><b>Plain-language summaries</b><p>An "Explain in plain words" button under Claude's last reply. Press it to get Claude's last reply explained in easy words. It never runs by itself.</p></div>
           <div class="seg" id="sSummary"><button data-v="tap">On</button><button data-v="off">Off</button></div></div>
         <div class="set-row"><div><b>Move cards automatically</b><p>To In Progress when Claude starts, to Testing when it finishes.</p></div><label class="switch"><input type="checkbox" id="sAuto"><span></span></label></div>
+        <h4 class="set-sub">Branches, checks and the queue</h4>
+        <div class="set-row"><div><b>Own branch for every new chat</b><p>Each new chat works in its own git worktree on its own branch, so chats running side by side in one repository never touch each other's files. Your main checkout stays as it is. You can also turn it on per card (right-click → Work on its own branch).</p></div><label class="switch"><input type="checkbox" id="sWorktrees"><span></span></label></div>
+        <div class="set-row"><div><b>Tidy up at Done</b><p>When a card with its own branch reaches Done, its worktree folder is removed. The branch and every commit stay; nothing uncommitted is ever deleted.</p></div><label class="switch"><input type="checkbox" id="sWtClean"><span></span></label></div>
+        <div class="set-row"><div><b>Check the work in Testing</b><p>When Claude finishes and the card moves to Testing, Claude checks its own work: tests, build, and the page in its browser or the app in the simulator. The card shows ✓ or ✗. Uses some of your usage.</p></div><label class="switch"><input type="checkbox" id="sVerify"><span></span></label></div>
+        <div class="set-row"><div><b>Usage queue</b><p>Queued cards (right-click → Run when usage allows) start by themselves, oldest first, when an account has room. Chats that hit a limit join the queue and carry on after it resets.</p></div>
+          <div class="row"><label class="note">At most <select id="sQueueMax"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="6">6</option></select> at once</label><label class="note">below <select id="sQueueFive"><option value="80">80%</option><option value="90">90%</option><option value="95">95%</option></select> of 5-hour</label></div></div>
+        <div class="set-row"><div><b>Carry on after a limit</b><p>A chat that runs out of usage is queued with "Please continue where you left off".</p></div><label class="switch"><input type="checkbox" id="sQueueResume"><span></span></label></div>
         <div class="set-row"><div><b>Daily sync reminder</b><p>In the morning the Daily sync button lights up until you've written your update.</p></div><label class="switch"><input type="checkbox" id="sDaily"><span></span></label></div>
         <div class="set-row"><div><b>Claude's browser</b><p>Claude can open web pages you watch live on the board and your phone, and hand over for log-ins.</p></div><label class="switch"><input type="checkbox" id="sBrowser"><span></span></label></div>
         <div class="set-row"><div><b>Usage warnings</b><p>Tell me when an account is near its limit and which account still has room.</p></div><label class="switch"><input type="checkbox" id="sUsageWarn"><span></span></label></div>
@@ -312,6 +321,12 @@
         <h4 class="set-sub">Quiet hours</h4>
         <div class="set-row"><div><b>Do not disturb</b><p>No pop-ups and no sounds in this time. Cards still update on the board.</p></div>
           <div class="row"><input type="time" id="nQuietFrom"><span class="note">to</span><input type="time" id="nQuietTo"><label class="switch"><input type="checkbox" id="nQuiet"><span></span></label></div></div>
+        <h4 class="set-sub">On my phone</h4>
+        <div class="set-row"><div><b>Push to my phone</b><p>Get the same notes on your phone through <a href="#" data-link="https://ntfy.sh">ntfy</a> (free app for iPhone and Android): install it and subscribe to the topic below. Only the one-line note is sent, never your pairing code. Pick a long random topic: anyone who knows it can read the notes.</p></div><label class="switch"><input type="checkbox" id="nPush"><span></span></label></div>
+        <div class="set-row"><div><b>Topic</b><p>Subscribe to exactly this name in the ntfy app.</p></div><div class="row"><input id="nTopic" placeholder="claude-board-…" spellcheck="false"><button class="btn" type="button" id="nTopicNew">New</button></div></div>
+        <div class="set-row"><div><b>When</b></div><div class="seg" id="nPushWhen"><button data-v="away">Only when I'm away</button><button data-v="always">Always</button></div></div>
+        <div class="set-row"><div><b>Server</b><p>Leave as is for ntfy.sh, or use your own ntfy server. An access token is only needed for a protected server.</p></div><div class="row"><input id="nServer" placeholder="https://ntfy.sh" spellcheck="false"><input id="nToken" type="password" placeholder="Access token (optional)"></div></div>
+        <div class="row end"><button class="btn" type="button" id="nPushTest">Send a test to my phone</button></div>
         <h4 class="set-sub">Projects</h4>
         <p class="note">Turn a project off to stay quiet about all its chats.</p>
         <div id="nProjects"></div>
@@ -480,7 +495,7 @@
     <label class="tk-search"><svg class="i" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><input id="plFilter" placeholder="Filter tickets" spellcheck="false"></label>
   </div>
   <div class="pl-list" id="plList"></div>
-  <div class="tk-foot"><span class="note" id="plPicked"></span><span class="spacer"></span><button class="btn" type="button" id="plImport">Add to board</button><button class="btn accent" type="button" id="plImportStart">Add and start</button></div>
+  <div class="tk-foot"><span class="note" id="plPicked"></span><span class="spacer"></span><label class="note tk-auto" title="Each ticket gets its own branch; Claude plans first, builds after you approve, commits, and a draft pull request is opened and linked on the ticket."><input type="checkbox" id="plAutopilot"> Autopilot (branch → plan → PR)</label><button class="btn" type="button" id="plImport">Add to board</button><button class="btn accent" type="button" id="plImportStart">Add and start</button></div>
 </dialog>
 
 <dialog class="dlg tk-post" id="planePostDlg">
