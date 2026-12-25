@@ -110,6 +110,9 @@ const toolEls = new Map();
 const expanded = new Set();
 let insight = {};           // sessionId -> Claude's open question {text, options, kind}
 let gitInfo = {};           // 'cwd|branch' -> {branch, mr, ahead, uncommitted, upstream}
+// read-only handle for the automated end-to-end tests (e2e/run.mjs); page state lives in let/const that eval hooks cannot see
+window.__cb = { get B() { return B; }, get runs() { return runs; }, get openId() { return openId; }, api,
+  call: (name, ...args) => ({ openChat, closeChat, openSettings, showPane, persist, render, toggleAfter, flowMenuItems })[name](...args) };
 const answered = new Set(); // sessions you just replied to (hide the question until Claude answers)
 
 // ---------- helpers ----------
@@ -412,7 +415,7 @@ function cardEl(card) {
     <div class="title">${esc(card.title)}</div>
     <div class="meta">${liveChip(card)}${folderChips(card, repo)}${branch}
     ${card.schedule?.every ? `<span class="chip sched" title="Repeats · next ${esc(new Date(card.schedule.next || 0).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}">⟳ ${esc(schedLabel(card.schedule))}</span>` : ''}${ticketOf(card) ? `<span class="chip ticket" title="${esc(toolName(ticketOf(card).provider))} ticket ${esc(ticketOf(card).ident)}">✈ ${esc(ticketOf(card).ident)}</span>` : ''}
-    <span class="when">${ago(card.lastActivity || s?.lastModified || card.createdAt)}</span></div>${start}`;
+    ${flowChips(card)}<span class="when">${ago(card.lastActivity || s?.lastModified || card.createdAt)}</span></div>${start}`;
   const qb = questionBox(card); if (qb) { d.append(qb); d.classList.add('asking'); if (qb.classList.contains('live')) d.classList.add('live'); }
   d.querySelector('.badge-web')?.addEventListener('click', (e) => { e.stopPropagation(); showBrowser(card.id); });
   d.querySelectorAll('.badge-git[data-url]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); api.openExternal(b.dataset.url); }));
@@ -540,6 +543,7 @@ function cardMenu(e, card) {
     { label: 'Open chat', run: () => openChat(card.id) },
     { label: card.schedule?.every ? `Repeat: ${schedLabel(card.schedule)}…` : 'Repeat on a schedule…', run: () => openSchedule(card) },
     ...(card.sessionId ? [{ label: 'Review changes…', run: () => openChanges(card) }] : []),
+    '-', ...flowMenuItems(card),
     ...(ticketOf(card) ? [{ label: `Post result to ${toolName(ticketOf(card).provider)} (${ticketOf(card).ident})…`, run: () => openPlanePost(card) }, { label: `Open ${ticketOf(card).ident} in ${toolName(ticketOf(card).provider)}`, run: () => api.openExternal(ticketOf(card).link) }] : []),
     '-',
     ...p.columns.filter((c) => c.id !== card.col).map((c) => ({ html: `${statusIcon(c.id)} Move to ${esc(c.name)}`, run: () => { card.col = c.id; persist(); render(); } })),
@@ -549,6 +553,88 @@ function cardMenu(e, card) {
     { label: 'Remove from board', danger: true, run: () => { B.cards = B.cards.filter((c) => c !== card); if (openId === card.id) closeChat(); persist(); render(); toast('Removed from the board. The chat itself is kept.'); } },
   ]);
 }
+
+// ---------- own branch, pull requests, checks, queue and links ----------
+const fmtCost = (n) => n >= 10 ? `$${n.toFixed(0)}` : `$${(n || 0).toFixed(2)}`;
+function fmtDur(ms) { const s = Math.round((ms || 0) / 1000); if (s < 60) return `${s}s`; const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`; }
+const PROTECTED_BRANCH = /^(main|master|develop|dev|trunk|release|production|staging)$/i;
+const isDoneCol = (c) => { const p = B.projects.find((x) => x.id === c.projectId) || P(), i = p.columns.findIndex((x) => x.id === c.col); return i >= 0 && (/done|complete|closed|shipped|finished|released|test|review|qa|verif/i.test(`${p.columns[i].id} ${p.columns[i].name}`) || i === p.columns.length - 1); };
+function flowChips(card) {
+  const out = [];
+  if (card.wt?.branch && !card.wt.removed) out.push(`<span class="chip wt" title="Works on its own branch ${esc(card.wt.branch)} in ${esc(card.wt.path)}${card.wt.kept ? ' · kept: ' + esc(card.wt.kept) : ''}">⑂ own branch</span>`);
+  else if (!card.sessionId && !card.noWorktree && (card.wantWorktree || card.autopilot || B.settings.worktrees === 'auto')) out.push('<span class="chip wt" title="Gets its own branch and worktree when it starts">⑂ own branch</span>');
+  if (card.autopilot) out.push(`<span class="chip auto" title="Autopilot: plan → build on its own branch → draft pull request${ticketOf(card) ? ', linked on the ticket' : ''}">✦ Autopilot</span>`);
+  if (card.queued) out.push(`<span class="chip queued" title="Starts by itself when an account has usage left${B.settings.queueWait ? ' · next room about ' + esc(new Date(B.settings.queueWait).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })) : ''}">⏳ Queued</span>`);
+  const waits = (card.after || []).map((id) => B.cards.find((c) => c.id === id)).filter((c) => c && !isDoneCol(c));
+  if (waits.length && !card.afterFired) out.push(`<span class="chip after" title="Starts after ${esc(waits.map((c) => c.key + ' ' + c.title).join(', '))} reach Testing or Done">⛓ after ${esc(waits.map((c) => c.key).join(', '))}</span>`);
+  const ck = card.check;
+  if (ck?.status === 'running') out.push('<span class="chip check run" title="Claude is checking its work">… Checking</span>');
+  else if (ck?.status === 'pass') out.push(`<span class="chip check pass" title="${esc(ck.note || 'The check passed')}">✓ Checked</span>`);
+  else if (ck?.status === 'fail') out.push(`<span class="chip check fail" title="${esc(ck.note || 'The check found a problem')}">✗ Check failed</span>`);
+  else if (ck?.status === 'unknown') out.push(`<span class="chip check" title="${esc(ck.note || '')}">? Check unclear</span>`);
+  if (card.pr?.url && !workOf(card)?.mr) out.push(`<span class="chip badge-git open link" data-url="${esc(card.pr.url)}" title="Open the pull request">PR</span>`);
+  return out.join('');
+}
+function statsLine(card) {
+  const s = card.stats; if (!s?.runs) return '';
+  return `<span class="chip stats" title="Claude worked ${s.runs} time(s) on this card, ${fmtDur(s.ms)} in total. Cost is an estimate at API prices, not your bill.">⏱ ${fmtDur(s.ms)} · ${s.runs} run${s.runs === 1 ? '' : 's'} · ≈${fmtCost(s.cost)}</span>`;
+}
+// the branch this card's work is on, if it is one a pull request can come from
+function prBranch(card) { const w = workOf(card); const b = card.wt && !card.wt.removed ? card.wt.branch : !w?.lookedOnly && w?.branch; return b && !PROTECTED_BRANCH.test(b) ? b : null; }
+async function openPR(card, draft = false) {
+  const b = $('#chatPR'); if (b && openId === card.id) { b.disabled = true; b.textContent = 'Opening…'; }
+  try {
+    const r = await api.createPR({ cardId: card.id, draft });
+    toast(r.existing ? 'Pushed. The pull request was already open.' : `Opened ${r.url.replace(/^https?:\/\//, '')}`, 5000);
+    api.openExternal(r.url); refreshGit([card], true);
+  } catch (e) { toast(cleanErr(e), 7000); }
+  finally { if (b) { b.disabled = false; b.textContent = '⇡ Open PR'; } if (openId === card.id) fillPRBtn(card); }
+}
+function fillPRBtn(card) {
+  const b = $('#chatPR'); if (!b) return;
+  const mr = workOf(card)?.mr, url = card.pr?.url || (mr?.state === 'open' ? mr.url : null);
+  if (url) { b.hidden = false; b.textContent = mr?.pipeline === 'failed' ? '✗ Checks failed' : `↗ ${mr?.id || 'PR'}`; b.title = mr?.pipeline === 'failed' ? 'The checks on the pull request failed. Click to open it; right-click the card to ask Claude to fix them.' : 'Open the pull request'; b.onclick = () => api.openExternal(url); return; }
+  b.textContent = '⇡ Open PR'; b.title = "Push this chat's branch and open a pull request";
+  b.hidden = !(card.sessionId && prBranch(card) && !runs[card.id]); b.onclick = () => openPR(card);
+}
+function fixChecks(card) { quickSend(card, 'The CI checks on this branch\'s pull request failed. Look at the failing checks (gh pr checks / glab ci view and their logs), fix the cause, run the checks locally if you can, and commit the fix.'); }
+function linkMenu(e, card) {
+  const others = B.cards.filter((c) => c.projectId === card.projectId && c.id !== card.id && !isDoneCol(c)).slice(0, 12);
+  menu(e, [
+    ...others.map((c) => ({ html: `${(card.after || []).includes(c.id) ? '✓ ' : ''}<span class="key">${esc(c.key)}</span> ${esc(c.title.slice(0, 50))}`, run: () => toggleAfter(card, c) })),
+    ...(others.length ? [] : [{ label: 'No other open cards in this project', run: () => {} }]),
+    ...(card.after?.length ? ['-', { label: 'Start right away again (clear links)', run: () => { card.after = []; card.afterFired = false; persist(); render(); } }] : []),
+  ]);
+}
+function toggleAfter(card, other) {
+  card = adopt(card);
+  const list = new Set(card.after || []);
+  if (list.has(other.id)) list.delete(other.id);
+  else {
+    const loops = (start) => { const seen = new Set(), st = [start]; while (st.length) { const id = st.pop(); if (id === card.id) return true; if (seen.has(id)) continue; seen.add(id); st.push(...(B.cards.find((c) => c.id === id)?.after || [])); } return false; };
+    if (loops(other.id)) { toast(`${other.key} already waits for ${card.key}; that would wait forever.`); return; }
+    list.add(other.id);
+  }
+  card.after = [...list]; card.afterFired = false; persist(); render();
+  if (list.size) toast(`${card.key} starts by itself when ${[...list].map((id) => B.cards.find((c) => c.id === id)?.key).join(', ')} reach Testing or Done.${card.prompt || card.sessionId ? '' : ' Give it a task first (open it and write one).'}`, 5000);
+}
+function flowMenuItems(card) {
+  const started = !!card.sessionId, w = workOf(card), items = [];
+  if (!started) items.push({ label: (card.wantWorktree || card.autopilot || (B.settings.worktrees === 'auto' && !card.noWorktree)) ? '✓ Work on its own branch' : 'Work on its own branch', run: () => { card = adopt(card); const on = card.wantWorktree || card.autopilot || (B.settings.worktrees === 'auto' && !card.noWorktree); if (on) { card.wantWorktree = false; card.autopilot = false; card.noWorktree = B.settings.worktrees === 'auto'; } else { card.wantWorktree = true; card.noWorktree = false; } persist(); render(); } });
+  else if (card.wt?.path && !card.wt.removed) items.push({ label: `Remove worktree folder (keeps ${card.wt.branch})`, run: async () => { try { const r = await api.worktreeRemove({ cardId: card.id }); toast(r.dirty ? `Kept: ${r.dirty} file(s) are not committed.` : 'Worktree folder removed. The branch is kept; sending a message brings it back.', 5000); } catch (e) { toast(cleanErr(e), 6000); } } });
+  items.push({ label: card.autopilot ? '✓ Autopilot (plan → build → PR)' : 'Autopilot (plan → build → PR)', run: () => { card = adopt(card); card.autopilot = !card.autopilot; persist(); render(); if (card.autopilot) toast(started ? 'Autopilot on: when Claude has committed work on its branch, a draft pull request opens.' : 'Autopilot on: own branch, Claude plans first, builds after you approve, then a draft pull request opens.', 5000); } });
+  items.push({ label: card.queued ? 'Remove from the queue' : 'Run when usage allows (queue)', run: () => { card = adopt(card); card.queued = card.queued ? null : { at: Date.now(), text: started ? 'Please continue.' : card.prompt || '' }; if (card.queued && !started && !card.prompt) { card.queued = null; toast('Give the card a task first: open it and write what Claude should do.'); } persist(); render(); if (card.queued) toast('Queued. It starts by itself when an account has usage left.'); } });
+  items.push({ label: card.after?.length ? `Start after… (${card.after.length})` : 'Start after another card…', run: () => setTimeout(() => { const el = document.querySelector(`.card[data-id="${card.id}"]`) || $('#chatMenu'); const r = el.getBoundingClientRect(); linkMenu({ preventDefault() {}, stopPropagation() {}, clientX: r.left + 20, clientY: r.top + 30 }, card); }, 0) });
+  if (started) {
+    items.push({ label: 'Check the work now', run: () => api.verifyRun(card.id).then(() => toast('Claude is checking its work…')).catch((e) => toast(cleanErr(e))) });
+    items.push({ label: card.verify === 'off' ? 'Check in Testing: off for this card' : card.verifyOn ? '✓ Always check this card in Testing' : 'Always check this card in Testing', run: () => { card = adopt(card); if (card.verifyOn) { card.verifyOn = false; card.verify = B.settings.verify ? 'off' : undefined; } else { card.verifyOn = true; card.verify = undefined; } persist(); render(); } });
+    if (prBranch(card) && !card.pr?.url && !w?.mr) items.push({ label: 'Open pull request', run: () => openPR(card) }, { label: 'Open draft pull request', run: () => openPR(card, true) });
+    if (w?.mr?.pipeline === 'failed') items.push({ label: 'Ask Claude to fix the failing checks', run: () => fixChecks(card) });
+  }
+  return items;
+}
+api.onNotice(({ text, error }) => toast(text, error ? 6500 : 4000));
+api.onQueueWait(({ until }) => { B.settings.queueWait = until; render(); });
 
 // ---------- chats tray ----------
 function renderTray() {
@@ -663,8 +749,10 @@ function drawWhere(card) {
   const w = workOf(card), where = w?.root || card.cwd;
   $('#chatBranch').innerHTML = [
     `<span class="chip" title="${esc(w ? whereTitle(w) : where)}">${ICON.folder}${esc(where ? where.replace(/^\/Users\/[^/]+/, '~') : 'Home')}</span>`,
-    moreChip(w), branchChip(card),
+    moreChip(w), branchChip(card), flowChips(card), statsLine(card),
   ].join('');
+  $$('#chatBranch .badge-git[data-url]').forEach((b) => (b.onclick = () => api.openExternal(b.dataset.url)));
+  fillPRBtn(card);
 }
 function closeChat() {
   if (rec) cancelRec('');
@@ -672,7 +760,7 @@ function closeChat() {
   api.watchChat({}).catch(() => {}); $('#busyNote')?.remove();
   openId = null; sumState.sid = null; $('#chat').hidden = true; render();
 }
-function updateComposer() { const r = !!runs[openId]; $('#stop').hidden = !r; $('#sendBtn').disabled = r; placeSumSlot(); }
+function updateComposer() { const r = !!runs[openId]; $('#stop').hidden = !r; $('#sendBtn').disabled = r; placeSumSlot(); if (cardById(openId)) fillPRBtn(cardById(openId)); }
 const nearBottom = () => { const b = $('#messages'); return b.scrollHeight - b.scrollTop - b.clientHeight < 140; };
 function append(node) {
   const box = $('#messages'), stick = nearBottom(); box.append(node);
@@ -1481,6 +1569,8 @@ function drawSettings() {
   $('#sMenuBar').checked = s.menuBar !== false; $('#sHideDock').checked = !!s.hideDock; $('#sNotify').checked = s.notify !== false; $('#sSounds').checked = s.sounds !== false;
   $$('#sSummary button').forEach((b) => b.classList.toggle('on', b.dataset.v === (s.summary === 'off' ? 'off' : 'tap')));
   $('#sDaily').checked = s.dailyReminder !== false; $('#sBrowser').checked = s.browser !== false; $('#sUsageWarn').checked = s.usageWarn !== false;
+  $('#sWorktrees').checked = s.worktrees === 'auto'; $('#sWtClean').checked = s.worktreeCleanup !== false; $('#sVerify').checked = s.verify === true;
+  $('#sQueueMax').value = String(s.queueMax || 2); $('#sQueueFive').value = String(s.queueFive || 90); $('#sQueueResume').checked = s.queueResume !== false;
   const ps = $('#projSettings'); ps.innerHTML = '';
   for (const p of B.projects) {
     const d = document.createElement('div'); d.className = 'acct-card';
@@ -1501,6 +1591,28 @@ $$('#sSummary button').forEach((b) => (b.onclick = () => { B.settings.summary = 
 $('#sDaily').onchange = () => { B.settings.dailyReminder = $('#sDaily').checked; persist(); drawDailyNudge(); };
 $('#sBrowser').onchange = () => { B.settings.browser = $('#sBrowser').checked; persist(); toast(B.settings.browser ? "Claude's browser is on for new messages." : "Claude's browser is off. Claude won't open web pages from the board."); };
 $('#sUsageWarn').onchange = () => { B.settings.usageWarn = $('#sUsageWarn').checked; persist(); };
+$('#sWorktrees').onchange = () => { B.settings.worktrees = $('#sWorktrees').checked ? 'auto' : 'off'; persist(); render(); toast(B.settings.worktrees === 'auto' ? 'New chats in a git repository get their own branch.' : 'New chats work in the folder again.'); };
+$('#sWtClean').onchange = () => { B.settings.worktreeCleanup = $('#sWtClean').checked; persist(); };
+$('#sVerify').onchange = () => { B.settings.verify = $('#sVerify').checked; persist(); if (B.settings.verify) toast('From now on Claude checks its work when a card reaches Testing.'); };
+$('#sQueueMax').onchange = () => { B.settings.queueMax = Number($('#sQueueMax').value); persist(); };
+$('#sQueueFive').onchange = () => { B.settings.queueFive = Number($('#sQueueFive').value); persist(); };
+$('#sQueueResume').onchange = () => { B.settings.queueResume = $('#sQueueResume').checked; persist(); };
+$$('[data-link]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); api.openExternal(a.dataset.link); }));
+// ---- phone push (ntfy) ----
+const ntfyCfg = () => (B.settings.ntfy ||= { on: false, server: '', topic: '', when: 'away' });
+const randTopic = () => 'claude-board-' + Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+function drawPush() {
+  const c = ntfyCfg();
+  $('#nPush').checked = !!c.on; $('#nTopic').value = c.topic || ''; $('#nServer').value = c.server || '';
+  $$('#nPushWhen button').forEach((b) => b.classList.toggle('on', b.dataset.v === (c.when || 'away')));
+}
+$('#nPush').onchange = () => { const c = ntfyCfg(); c.on = $('#nPush').checked; if (c.on && !c.topic) c.topic = randTopic(); persist(); drawPush(); if (c.on) toast(`Subscribe to "${c.topic}" in the ntfy app, then send a test.`, 6000); };
+$('#nTopic').onchange = () => { ntfyCfg().topic = $('#nTopic').value.trim(); persist(); };
+$('#nTopicNew').onclick = () => { ntfyCfg().topic = randTopic(); persist(); drawPush(); };
+$('#nServer').onchange = () => { ntfyCfg().server = $('#nServer').value.trim(); persist(); };
+$('#nToken').onchange = () => { api.ntfyToken({ token: $('#nToken').value }).then(() => { $('#nToken').value = ''; $('#nToken').placeholder = 'Access token saved'; toast('Saved in your keychain.'); }).catch((e) => toast(cleanErr(e))); };
+$$('#nPushWhen button').forEach((b) => (b.onclick = () => { ntfyCfg().when = b.dataset.v; persist(); drawPush(); }));
+$('#nPushTest').onclick = async () => { const b = $('#nPushTest'); b.disabled = true; try { persist(); await new Promise((r) => setTimeout(r, 150)); await api.ntfyTest(); toast('Sent. It should show on your phone in a few seconds.'); } catch (e) { toast(cleanErr(e), 6000); } finally { b.disabled = false; } };
 $$('[data-goto]').forEach((b) => (b.onclick = () => showPane(b.dataset.goto)));
 $('#sTour').onclick = () => { $('#setDlg').close(); openTour(); };
 $('#setClose').onclick = () => $('#setDlg').close();
@@ -1737,7 +1849,20 @@ async function loadTokens() {
   try { usage.tokens = await api.usageTokens(); } catch { return; }
   if ($('#usageDlg').open) drawTokens();
 }
+function drawCost() {
+  const list = B.cards.filter((c) => c.projectId === P().id && c.stats?.runs).sort((a, b) => (b.stats.ms || 0) - (a.stats.ms || 0)).slice(0, 10);
+  $('#usageCostSec').hidden = !list.length;
+  const el = $('#usageCost'); el.innerHTML = '';
+  const max = Math.max(1, ...list.map((c) => c.stats.ms || 0));
+  for (const c of list) {
+    const r = document.createElement('div'); r.className = 'u-top';
+    r.innerHTML = `<span class="key">${esc(c.key)}</span><span class="t" title="${esc(c.title)}">${esc(c.title)}</span><span class="u-bar"><i style="width:${Math.round(((c.stats.ms || 0) / max) * 100)}%"></i></span><b title="${c.stats.runs} run(s)">${fmtDur(c.stats.ms)} · ≈${fmtCost(c.stats.cost)}</b>`;
+    r.onclick = () => { $('#usageDlg').close(); openChat(c.id); };
+    el.append(r);
+  }
+}
 function drawTokens() {
+  drawCost();
   const t = usage.tokens; if (!t) { $('#usageDays').innerHTML = '<p class="note">Counting your chats…</p>'; return; }
   $('#usageTotals').textContent = `· today ${fmtTok(t.today)} · 7 days ${fmtTok(t.week)}`;
   const max = Math.max(1, ...t.days.map((d) => d.tokens)), today = t.days[t.days.length - 1].day;
@@ -1972,6 +2097,7 @@ function notif() {
   return n;
 }
 async function drawNotif() {
+  drawPush();
   ntTones ||= await api.soundTones().catch(() => []);
   const s = B.settings, n = notif(), popOn = s.notify !== false, soundOn = s.sounds !== false;
   $('#sNotify').checked = popOn; $('#sSounds').checked = soundOn;
@@ -2206,7 +2332,7 @@ function importPlane(start) {
   const made = [];
   for (const i of pl.issues.filter((x) => pl.picked.has(x.id))) {
     const prompt = `${i.ident}: ${i.name}\n\n${i.description || `(no description in ${name})`}\n\n${name} ticket: ${i.link}`;
-    const c = newCard({ title: `${i.ident} ${i.name}`, prompt, priority: PRIO[i.priority] || 'none', ticket: { provider: pl.tool, project: { id: proj.id, ident: proj.ident }, issueId: i.id, ident: i.ident, link: i.link } });
+    const c = newCard({ title: `${i.ident} ${i.name}`, prompt, priority: PRIO[i.priority] || 'none', ...($('#plAutopilot').checked ? { autopilot: true } : {}), ticket: { provider: pl.tool, project: { id: proj.id, ident: proj.ident }, issueId: i.id, ident: i.ident, link: i.link } });
     B.cards.push(c); made.push(c);
   }
   persist(); render(); $('#planeDlg').close();

@@ -27,6 +27,10 @@ import { whisperCandidates, whisperInstallHint } from './tools.mjs';
 import { isWin as IS_WIN, findBin as findPlatformBin, claudeCandidates, sdkPackageName, binExt } from './platform.mjs';
 import { initSounds, playSound, TONES } from './sounds.mjs';
 import { setBrowserHooks, startBridge, bridgeEnv, listBrowsers, browserFrame, browserInput, closeBrowser } from './browser.mjs';
+import { createWorktree, removeWorktree, worktreeState, aheadOf, snapshot } from './worktree.mjs';
+import { openRequest, requestBody, PROTECTED } from './pr.mjs';
+import { pickFromQueue, queueWaitUntil, unblocked, VERIFY_PROMPT, parseVerdict, addResult } from './flow.mjs';
+import { sendNtfy, shouldPush, NTFY_DEFAULT } from './ntfy.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HOME = os.homedir();
@@ -318,16 +322,86 @@ async function takeClaudeTitle(cardId) {
   }
 }
 
-async function startRun(cardId, text, images = [], mode, retried = false) {
+// ---------- own branch per card (git worktree) ----------
+const worktreeBase = () => board.settings.worktreeDir || path.join(HOME, '.claude-board', 'worktrees');
+const wantsWorktree = (card) => !card.sessionId && !card.noWorktree && (card.wantWorktree || card.autopilot || board.settings.worktrees === 'auto');
+async function ensureWorktree(card) {
+  // a card that has its worktree, or had one that was tidied away at Done: (re)make it in the same place, on the same branch
+  if (card.wt?.path) {
+    if (fs.existsSync(card.wt.path)) return card;
+    const wt = await createWorktree({ cwd: card.wt.root, key: card.key, title: card.title, baseDir: path.dirname(path.dirname(card.wt.path)) });
+    patchCard(card.id, { wt: { ...card.wt, path: wt.path, branch: wt.branch || card.wt.branch, removed: false }, cwd: wt.path });
+    return cardById(card.id);
+  }
+  if (!wantsWorktree(card)) return card;
+  const from = card.cwd && fs.existsSync(card.cwd) ? card.cwd : projectOf(card).root;
+  try {
+    const wt = await createWorktree({ cwd: from, key: card.key, title: card.title, baseDir: worktreeBase() });
+    patchCard(card.id, { wt: { path: wt.path, branch: wt.branch, base: wt.base, root: wt.root }, cwd: wt.path });
+    send('chat:event', { cardId: card.id, m: { type: 'app_note', message: `Working on its own branch ${wt.branch} in ${wt.path.replace(HOME, '~')}. Your main checkout stays untouched.` } });
+  } catch (e) {
+    // asked for on this card: stop and say why. Only the global "every new chat" setting: carry on in the folder
+    if (card.wantWorktree || card.autopilot) throw new Error(`Couldn't give this chat its own branch: ${e.message}`);
+    send('chat:event', { cardId: card.id, m: { type: 'app_note', message: `No own branch for this chat (${e.message}). It works in the folder as usual.` } });
+  }
+  return cardById(card.id);
+}
+
+// ---------- Autopilot: ticket → plan → build on its own branch → pull request ----------
+const AUTOPILOT_NOTE = `
+
+(Autopilot from Claude Board: you work on your own git branch in a separate worktree. First make a short plan and present it for approval. After approval, build it, run the relevant tests, and commit your work on this branch with a clear commit message. Do not push and do not open a pull request; Claude Board does that.)`;
+async function autopilotFinish(cardId) {
+  const c = cardById(cardId); if (!c?.autopilot || c.pr?.url || !c.wt?.path || !fs.existsSync(c.wt.path)) return;
+  const ahead = await aheadOf(c.wt.path, c.wt.base);
+  const st = await worktreeState(c.wt.path);
+  if (!ahead) {
+    if (st.dirty) send('chat:event', { cardId, m: { type: 'app_note', message: `Autopilot: ${st.dirty} file(s) changed but nothing is committed yet, so no pull request was opened. Ask Claude to commit, or use Open PR.` } });
+    return;
+  }
+  try {
+    const r = await makeRequest(cardId, { draft: true, auto: true });
+    send('chat:event', { cardId, m: { type: 'app_note', message: `Autopilot opened a draft ${r.host === 'gitlab' ? 'merge' : 'pull'} request: ${r.url}` } });
+  } catch (e) {
+    send('chat:event', { cardId, m: { type: 'app_error', message: `Autopilot could not open the pull request: ${e.message}` } });
+  }
+}
+async function makeRequest(cardId, { draft = false, auto = false } = {}) {
+  const c = cardById(cardId); if (!c) throw new Error('Card not found');
+  const cwd = c.wt?.path && fs.existsSync(c.wt.path) ? c.wt.path : c.cwd;
+  if (!cwd || !fs.existsSync(cwd)) throw new Error("This chat's folder is gone.");
+  const t = ticketOf(c);
+  const title = `${t?.ident ? t.ident + ' ' : ''}${c.title}`.slice(0, 200);
+  const r = await openRequest({ cwd, title, body: requestBody({ prompt: c.prompt || '', ticket: t }), draft, base: c.wt?.base && !/^[0-9a-f]{7,}$/.test(c.wt.base) ? c.wt.base : '' });
+  patchCard(cardId, { pr: { url: r.url, host: r.host, branch: r.branch, at: Date.now() } });
+  // Autopilot links the request on the ticket; a manual button press leaves the ticket alone
+  if (auto && t) { try { await tc(t.provider).comment(t.project, t.issueId, `Claude opened a ${r.host === 'gitlab' ? 'merge' : 'pull'} request for this: ${r.url}`); } catch (e) { send('app:notice', { text: `Couldn't add the link to ${t.ident}: ${e.message}`, error: true }); } }
+  return r;
+}
+
+// ---------- check the work in Testing ----------
+const verifyWanted = (card) => card.verify === 'off' ? false : card.verifyOn || board.settings.verify === true;
+function startVerify(cardId, delay = 1500) {
+  patchCard(cardId, { check: { status: 'running', at: Date.now() } });
+  setTimeout(() => startRun(cardId, VERIFY_PROMPT, [], undefined, false, { kind: 'verify' })
+    .catch((e) => { patchCard(cardId, { check: { status: 'unknown', note: e.message, at: Date.now() } }); send('chat:event', { cardId, m: { type: 'app_error', message: 'The check could not start: ' + e.message } }); }), delay);
+}
+
+async function startRun(cardId, text, images = [], mode, retried = false, extra = {}) {
   let card = cardById(cardId);
   if (!card) throw new Error('Card not found');
   const prev = runs.get(cardId);
   if (prev && !prev.finishedTurn) throw new Error('Claude is still working on this chat. Stop it first or wait.');
   if (prev) await Promise.race([prev.closed, new Promise((r) => setTimeout(r, 8000))]);
   if (runs.has(cardId)) { try { runs.get(cardId).q.close?.(); } catch {} runs.delete(cardId); }
+  if (card.queued) patchCard(cardId, { queued: null }); // sent by hand: it no longer waits in the queue
+  card = await ensureWorktree(card);
+  const firstAutopilot = card.autopilot && !card.sessionId && extra.kind !== 'verify';
 
-  const acc = accountFor(card);
-  const permissionMode = mode || card.mode || board.settings.mode || 'default';
+  const acc = (extra.accountId && board.accounts.find((a) => a.id === extra.accountId)) || accountFor(card);
+  // Autopilot plans first; after that it may edit freely (it works on its own branch); a mode you pick on the card always wins
+  const permissionMode = mode || (firstAutopilot ? 'plan' : '') || card.mode || (card.autopilot ? 'acceptEdits' : '') || board.settings.mode || 'default';
+  if (firstAutopilot && text && !text.includes('(Autopilot from Claude Board')) text += AUTOPILOT_NOTE;
   const options = {
     cwd: card.cwd && fs.existsSync(card.cwd) ? card.cwd : (projectOf(card).root && fs.existsSync(projectOf(card).root) ? projectOf(card).root : HOME),
     permissionMode, includePartialMessages: true, env: accountEnv(acc),
@@ -351,12 +425,15 @@ async function startRun(cardId, text, images = [], mode, retried = false) {
     const content = [...images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.type, data: i.data } })), { type: 'text', text: text || 'See the attached image.' }];
     prompt = (async function* () { yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }; })();
   }
+  const gitBefore = await snapshot(options.cwd).catch(() => null); // to see afterwards whether this run changed anything
   const q = query({ prompt, options });
-  let markClosed; const run = { q, state: 'running', finishedTurn: false, closed: new Promise((r) => (markClosed = r)) };
+  let markClosed; const run = { q, state: 'running', finishedTurn: false, closed: new Promise((r) => (markClosed = r)), kind: extra.kind || 'chat',
+    cost: { first: true, prev: card.stats?.cost || 0, prevMs: card.stats?.ms || 0 }, lastText: '' };
   runs.set(cardId, run);
   const patch = { lastActivity: Date.now(), accountId: acc.id, ...(pick ? { lastPick: { model: pick.model, effort: pick.effort } } : {}) };
   if (pick) send('chat:event', { cardId, m: { type: 'app_pick', model: MODEL_NAMES[pick.model] || pick.model, effort: pick.effort, why: pick.why } });
-  if (board.settings.autoMove && card.col !== 'doing' && card.col !== 'done' && projectOf(card).columns.some((c) => c.id === 'doing')) patch.col = 'doing';
+  if (board.settings.autoMove && run.kind !== 'verify' && card.col !== 'doing' && card.col !== 'done' && projectOf(card).columns.some((c) => c.id === 'doing')) patch.col = 'doing';
+  if (run.kind !== 'verify' && card.check?.status) patch.check = null; // new work: the last check no longer counts
   patchCard(cardId, patch);
   runState(cardId, 'running');
 
@@ -378,6 +455,12 @@ async function startRun(cardId, text, images = [], mode, retried = false) {
         }
         if (((m.type === 'assistant' && (m.message?.model === '<synthetic>' || m.error)) || (m.type === 'result' && m.is_error)) && LIMIT_ERR.test(m.type === 'result' ? String(m.result || '') : JSON.stringify(m.message?.content || ''))) run.limit ||= { status: 'rejected', note: (m.type === 'result' ? String(m.result || '') : JSON.stringify(m.message?.content || '')).slice(0, 300) };
         send('chat:event', { cardId, m });
+        if (m.type === 'assistant') {
+          const blocks = m.message?.content || [];
+          const t = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim(); if (t) run.lastText = t;
+          if (blocks.some((b) => b.type === 'tool_use' && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(b.name))) run.didWork = true;
+        }
+        if (m.type === 'result') patchCard(cardId, { stats: addResult(card.stats, m, run.cost) });
         if (m.type === 'result' && run.limit) {
           send('limit:hit', { cardId, accountId: acc.id, accountName: acc.name, resetsAt: run.limit.resetsAt || null, kind: run.limit.rateLimitType || (/5-hour/i.test(run.limit.note || '') ? 'five_hour' : /week/i.test(run.limit.note || '') ? 'seven_day' : null), note: run.limit.note || null });
         }
@@ -389,10 +472,26 @@ async function startRun(cardId, text, images = [], mode, retried = false) {
             alertCard(cardId, failed ? 'error' : 'done', run.limit ? 'Stopped: this account is out of usage.' : m.is_error ? 'Claude stopped with an error.' : 'Claude finished. Open it to see the reply.', typeof m.result === 'string' ? m.result : '');
           }
           const p = { lastActivity: Date.now() };
-          if (board.settings.autoMove && !run.stopping && card.col === 'doing' && projectOf(card).columns.some((c) => c.id === 'testing')) p.col = 'testing';
+          const ok = !run.stopping && !run.limit && !m.is_error;
+          if (board.settings.autoMove && run.kind !== 'verify' && !run.stopping && card.col === 'doing' && projectOf(card).columns.some((c) => c.id === 'testing')) p.col = 'testing';
+          if (run.kind === 'verify') {
+            const v = ok ? parseVerdict(typeof m.result === 'string' && m.result.trim() ? m.result : run.lastText) : { status: 'unknown', note: run.stopping ? 'Stopped.' : 'The check did not finish.' };
+            p.check = { ...v, at: Date.now() };
+            if (ok) alertCard(cardId, v.status === 'pass' ? 'done' : 'error', v.status === 'pass' ? 'The check passed.' : v.status === 'fail' ? 'The check found a problem.' : 'The check gave no clear answer.', v.note);
+          }
+          // the usage ran out: put the chat in the queue so it carries on by itself after the limit resets
+          if (run.limit && !run.stopping && board.settings.queueResume !== false) p.queued = { at: Date.now(), text: 'Please continue where you left off.', resume: true };
           patchCard(cardId, p);
           if (!run.stopping) runState(cardId, null);
           if (cardById(cardId)?.autoTitle) takeClaudeTitle(cardId);
+          // after real work: check it in Testing if wanted; Autopilot opens its pull request after a passing check (or right away without checks)
+          const live = cardById(cardId);
+          if (ok && live && !run.didWork && gitBefore !== null) { const after = await snapshot(options.cwd).catch(() => null); run.didWork = after !== null && after !== gitBefore; } // edits made through the shell count too
+          if (ok && live) {
+            if (run.kind !== 'verify' && run.didWork && verifyWanted(live) && colStep(projectOf(live), live.col) === 'review') startVerify(cardId);
+            else if (live.autopilot && (run.kind !== 'verify' || p.check?.status === 'pass')) autopilotFinish(cardId).catch(() => {});
+          }
+          kickFlow();
         }
       }
     } catch (err) {
@@ -407,7 +506,7 @@ async function startRun(cardId, text, images = [], mode, retried = false) {
         if (!retried && verNum(CLAUDE_VERSION) >= verNum(run.versionError)) {
           send('chat:event', { cardId, m: { type: 'app_note', message: `Claude Code ${old} was too old for this chat. Switched to ${CLAUDE_VERSION} and sent your message again.` } });
           runs.delete(cardId); markClosed();
-          startRun(cardId, text, images, mode, true).catch((e) => send('chat:event', { cardId, m: { type: 'app_error', message: String(e?.message || e) } }));
+          startRun(cardId, text, images, mode, true, extra).catch((e) => send('chat:event', { cardId, m: { type: 'app_error', message: String(e?.message || e) } }));
           return;
         }
         send('chat:event', { cardId, m: { type: 'app_error', action: 'updateClaude', message: `This chat needs Claude Code ${run.versionError} or newer. The newest on your Mac is ${CLAUDE_VERSION}. Press Update Claude Code, then send again.` } });
@@ -442,9 +541,12 @@ function ipc() {
   handle('board:get', () => board);
   handle('board:save', (next, ctx) => {
     // account folders and phone-access settings are owned here, never by a window or a phone
+    // fields only this process writes (Claude time, worktree, check, pull request) are never taken from a window or phone copy, which may be a moment old
+    const own = new Map(board.cards.map((c) => [c.id, c]));
+    next = { ...next, cards: (next.cards || []).map((c) => { const m = own.get(c.id); if (!m) return c; const keep = {}; for (const k of ['stats', 'wt', 'check', 'pr']) if (m[k] !== undefined) keep[k] = m[k]; return { ...c, ...keep }; }) };
     board = { ...next, accounts: board.accounts.map((a) => ({ ...a, name: next.accounts?.find((x) => x.id === a.id)?.name || a.name })),
       settings: { ...next.settings, remote: board.settings.remote, plane: board.settings.plane, trackers: board.settings.trackers, whisperBin: board.settings.whisperBin } };
-    saveBoard(false); applyShell(); applyAwake();
+    saveBoard(false); applyShell(); applyAwake(); kickFlow();
     if (ctx?.remote) toWindow('board:replace', board); else remote?.broadcast('board:replace', board);
     return true;
   });
@@ -540,6 +642,22 @@ function ipc() {
   const ownFile = async (cardId, file) => { const { c, msgs } = await cardFiles(cardId); if (!c || !touchedFiles(msgs, c.cwd).includes(file)) throw new Error('Claude did not change that file in this chat.'); };
   handle('changes:keep', async ({ cardId, file }) => { await ownFile(cardId, file); await keepFile(file); return true; });
   handle('changes:undo', async ({ cardId, file }) => { await ownFile(cardId, file); return undoFile(file, (f) => shell.trashItem(f)); });
+
+  // ---- own branch, pull requests, checks ----
+  handle('pr:create', async ({ cardId, draft = false } = {}) => makeRequest(cardId, { draft }));
+  handle('verify:run', (cardId) => { const c = cardById(cardId); if (!c?.sessionId) throw new Error('Start the chat first.'); startVerify(cardId, 0); return true; });
+  handle('worktree:remove', async ({ cardId, force = false } = {}) => {
+    const c = cardById(cardId); if (!c?.wt?.path) throw new Error('This card has no worktree.');
+    if (runs.has(cardId) && !runs.get(cardId).finishedTurn) throw new Error('Claude is still working in it.');
+    const r = await removeWorktree(c.wt.path, { force });
+    if (r.removed || r.gone) patchCard(cardId, { wt: { ...c.wt, removed: true, kept: null } });
+    return r;
+  });
+  handle('worktree:state', async (cardId) => { const c = cardById(cardId); return c?.wt?.path ? { ...(await worktreeState(c.wt.path)), ...c.wt } : null; });
+  handle('queue:status', () => ({ until: board.settings.queueWait || null, ...queueSettings() }));
+  // ---- phone push (ntfy) ----
+  handle('ntfy:token', ({ token } = {}) => { writeSecret('ntfy', String(token || '').trim() || null); return true; });
+  handle('ntfy:test', async () => { await pushPhone('test', 'Claude Board', 'This is how your phone will hear from Claude Board.', { test: true, wait: true }); return true; });
 
   // ---- planning tools (Plane, Linear, Jira, GitHub, GitLab): tickets in, results out ----
   handle('tickets:providers', () => trackerList().map((t) => {
@@ -655,7 +773,8 @@ function ipc() {
   handle('perm:respond', ({ id, allow, answers, message }) => {
     const p = pending.get(id); if (!p) return false;
     pending.delete(id);
-    p.resolve(allow ? { behavior: 'allow', updatedInput: answers ? { ...p.input, answers } : p.input } : { behavior: 'deny', message: message || 'The user said no in Claude Board.' });
+    const auto = allow && p.toolName === 'ExitPlanMode' && cardById(p.cardId)?.autopilot && !cardById(p.cardId)?.mode;
+    p.resolve(allow ? { behavior: 'allow', updatedInput: answers ? { ...p.input, answers } : p.input, ...(auto ? { updatedPermissions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] } : {}) } : { behavior: 'deny', message: message || 'The user said no in Claude Board.' });
     if (![...pending.values()].some((x) => x.cardId === p.cardId)) { const r = runs.get(p.cardId); if (r) r.state = 'running'; runState(p.cardId, 'running'); }
     return true;
   });
@@ -822,11 +941,25 @@ function alertCard(cardId, kind, body, detail = '', { test = false } = {}) {
   if (!test && (n.mutedProjects.includes(c.projectId) || c.muted || inQuietHours(n.quiet))) return;
   const focused = !test && win && !win.isDestroyed() && win.isVisible() && win.isFocused();
   if (s.sounds !== false && ev.sound && (!focused || n.soundFocused)) playSound(ev.tone, { volume: n.volume, force: test });
-  if (s.notify === false || !ev.popup || !Notification.isSupported() || (focused && !n.popupFocused)) return;
   const text = n.details && oneLine(detail) ? `${body}\n${oneLine(detail)}` : body;
+  if (!test) pushPhone(kind, `${c.key} · ${c.title}`, text).catch(() => {});
+  if (s.notify === false || !ev.popup || !Notification.isSupported() || (focused && !n.popupFocused)) return;
   const note = new Notification({ title: `${c.key} · ${c.title}`.slice(0, 90), body: text, silent: true });
   if (!test) note.on('click', () => showWindow({ cmd: 'open', cardId }));
   note.show();
+}
+// the same note on your phone through ntfy, when you are away from the computer (Settings → Notifications)
+async function pushPhone(kind, title, body, { test = false, wait = false } = {}) {
+  const cfg = board.settings.ntfy || {};
+  if (test && !cfg.topic) throw new Error('Choose a topic name first.');
+  let idleSeconds = 0, locked = false;
+  try { idleSeconds = powerMonitor.getSystemIdleTime(); locked = powerMonitor.getSystemIdleState(1) === 'locked'; } catch {}
+  const focused = !!(win && !win.isDestroyed() && win.isVisible() && win.isFocused());
+  if (!shouldPush(cfg, { idleSeconds, locked, focused, test })) return false;
+  const job = sendNtfy({ server: cfg.server || NTFY_DEFAULT, topic: cfg.topic, token: readSecret('ntfy') || '' }, { kind, title, body });
+  if (wait) return job;
+  job.catch((e) => { if (process.env.CB_DEBUG) console.log('[ntfy]', e.message); });
+  return true;
 }
 function applyShell() {
   const s = board.settings;
@@ -963,6 +1096,70 @@ function fireSchedule(c) {
   startRun(target.id, text).catch((e) => send('chat:event', { cardId: target.id, m: { type: 'app_error', message: 'Scheduled run could not start: ' + String(e?.message || e) } }));
 }
 
+// ---------- usage queue, "start after" links, tidy-up at Done ----------
+// Queued cards start by themselves, oldest first, when an account has usage left and fewer than N chats run.
+// Cards that wait for others join the queue once those reach Testing or Done. A card's worktree goes away at Done (its branch stays).
+const consumed = new Set(), fired = new Map(); // queue entries already started; links already fired -> the queue entry they made (a window save racing a patch must not undo or repeat either)
+let flowBusy = false, flowT = null;
+function kickFlow(delay = 1200) { clearTimeout(flowT); flowT = setTimeout(() => flowTick().catch(() => {}), delay); }
+const finishedStep = (c) => ['review', 'done'].includes(colStep(projectOf(c), c.col)) && !(runs.has(c.id) && !runs.get(c.id).finishedTurn);
+const queueSettings = () => ({ max: Math.max(1, Math.min(8, Number(board.settings.queueMax) || 2)), thresholds: { five: Number(board.settings.queueFive) || 90, week: 98 } });
+async function flowTick() {
+  if (flowBusy || !board) return;
+  flowBusy = true;
+  try {
+    // 1) links: a card whose cards-before are finished joins the queue (with its task), once
+    for (const c of unblocked(board.cards, finishedStep)) {
+      const sig = `${c.id}:${c.after.join(',')}`;
+      if (fired.has(sig)) { // a stale save brought the link back: restore what firing it did, without firing again
+        const entry = fired.get(sig), restore = entry && !c.queued && !consumed.has(`${c.id}:${entry.at}`);
+        patchCard(c.id, { afterFired: true, ...(restore ? { queued: entry } : {}) }); continue;
+      }
+      const before = (c.after || []).map((id) => cardById(id)?.key).filter(Boolean).join(', ');
+      if (c.sessionId || c.prompt) {
+        const entry = { at: Date.now(), text: c.sessionId ? `The work this chat waited for (${before || 'the cards before'}) is finished. Please carry on.` : c.prompt };
+        fired.set(sig, entry);
+        patchCard(c.id, { afterFired: true, queued: entry });
+      } else {
+        fired.set(sig, null);
+        patchCard(c.id, { afterFired: true });
+        alertCard(c.id, 'question', `Ready to start: ${before || 'the cards before'} finished.`, 'Open the card and tell Claude what to do.');
+      }
+    }
+    // 2) queue
+    for (const c of board.cards) if (c.queued && consumed.has(`${c.id}:${c.queued.at}`)) patchCard(c.id, { queued: null });
+    const waiting = board.cards.filter((c) => c.queued);
+    if (waiting.length) {
+      const busy = (c) => runs.has(c.id) && !runs.get(c.id).finishedTurn;
+      const running = [...runs.values()].filter((r) => !r.finishedTurn).length;
+      const { max, thresholds } = queueSettings();
+      let limits = lastLimits;
+      if (!limits || Date.now() - (flowTick.limitsAt || 0) > 60000) { try { limits = await handlers['usage:limits']({}); flowTick.limitsAt = Date.now(); } catch {} }
+      if (process.env.CB_FAKE_LIMITS) limits = JSON.parse(process.env.CB_FAKE_LIMITS); // test only
+      // the card's own account first; others only when they can be read (signed in) and the setting allows it
+      const accountsFor = (c) => { const own = accountFor(c); return [own, ...(board.settings.queueOtherAccounts === false || projectOf(c)?.account ? [] : board.accounts.filter((a) => a.id !== own.id && limits?.[a.id]?.ok))].map((a) => ({ id: a.id, limits: limits?.[a.id] })); };
+      for (const { card, accountId } of pickFromQueue(waiting, { running, max, accountsFor, isBusy: busy, thresholds })) {
+        const q = card.queued; consumed.add(`${card.id}:${q.at}`);
+        const text = q.text || card.prompt || 'Please continue.';
+        patchCard(card.id, { queued: null });
+        startRun(card.id, text, [], undefined, false, { accountId, kind: 'queue' })
+          .catch((e) => send('chat:event', { cardId: card.id, m: { type: 'app_error', message: 'Could not start from the queue: ' + String(e?.message || e) } }));
+      }
+      const until = queueWaitUntil(board.cards.filter((c) => c.queued), accountsFor, thresholds);
+      if (until !== board.settings.queueWait) { board.settings.queueWait = until; send('queue:wait', { until }); }
+    }
+    // 3) tidy up: a card that reached Done gives back its worktree folder, if nothing is left uncommitted
+    if (board.settings.worktreeCleanup !== false) for (const c of board.cards) {
+      if (!c.wt?.path || c.wt.removed || colStep(projectOf(c), c.col) !== 'done' || runs.has(c.id)) continue;
+      if (c.wt.doneSeen !== c.col) { patchCard(c.id, { wt: { ...c.wt, doneSeen: c.col } }); continue; } // wait one round, so a quick drag through Done counts as nothing
+      const r = await removeWorktree(c.wt.path).catch((e) => ({ removed: false, error: e.message }));
+      if (r.removed || r.gone) { patchCard(c.id, { wt: { ...c.wt, removed: true } }); send('app:notice', { text: `${c.key}: removed its worktree folder. The branch ${c.wt.branch} is kept.` }); }
+      else { patchCard(c.id, { wt: { ...c.wt, removed: false, kept: r.dirty ? `${r.dirty} uncommitted file(s)` : r.error || 'kept' } }); if (!c.wt.kept) send('app:notice', { text: `${c.key}: kept its worktree because ${r.dirty ? `${r.dirty} file(s) are not committed` : r.error}.`, error: true }); }
+    }
+    for (const c of board.cards) if (c.wt?.doneSeen && colStep(projectOf(c), c.col) !== 'done') patchCard(c.id, { wt: { ...c.wt, doneSeen: null, kept: null } });
+  } finally { flowBusy = false; }
+}
+
 // ---------- right-click menu ----------
 // The same native menu the Claude desktop app shows: link, image, selection and text-field items, spelling fixes.
 // The page tells us what sits under the pointer (file links, code blocks, messages) just before this fires.
@@ -1046,6 +1243,7 @@ function createWindow() {
 }
 
 app.setName('Claude Board');
+if (process.env.CB_USER_DATA) app.setPath('userData', process.env.CB_USER_DATA); // test only: a throw-away data folder
 if (process.platform === 'win32') app.setAppUserModelId('local.claude-board');
 if (!process.env.CB_SHOT && !app.requestSingleInstanceLock()) app.exit(0);
 else app.on('second-instance', () => { if (app.isReady()) showWindow(); });
@@ -1072,6 +1270,7 @@ async function remoteStatus() {
 app.whenReady().then(async () => {
   initSounds(app.getPath('userData'));
   loadShellEnv();
+  if (process.env.CB_EXTRA_PATH) process.env.PATH = process.env.CB_EXTRA_PATH + path.delimiter + process.env.PATH; // test only: stand-in tools
   loadBoard();
   if (board.settings.plane && !board.settings.trackers?.plane) { (board.settings.trackers ||= {}).plane = { url: board.settings.plane.url || '', slug: board.settings.plane.slug || '' }; delete board.settings.plane; }
   board.settings.remote = { enabled: false, port: 7420, token: crypto.randomBytes(18).toString('base64url'), ...(board.settings.remote || {}) };
@@ -1091,6 +1290,7 @@ app.whenReady().then(async () => {
   createWindow();
   applyShell();
   setTimeout(scheduleTick, 8000); setInterval(scheduleTick, 30000);
+  setTimeout(() => kickFlow(0), 6000); setInterval(() => kickFlow(0), 30000);
   setTimeout(pullTicketStates, 15000); setInterval(pullTicketStates, 120000);
   setInterval(trayRefresh, 30000);
   watchUpdates();

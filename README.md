@@ -28,6 +28,14 @@ From version 1.1 on, Claude Board updates itself: when a new release is out you 
 - **Chat on the card.** Talk to Claude, attach files, approve or deny tool calls, answer Claude's questions and approve plans.
 - **Several accounts.** Switch with one click, or give a project its own account (Edit project → Claude account) so its chats always run there. When one runs out of usage, a popup offers to continue on another.
 - **Usage panel** for 5-hour and weekly limits.
+- **Own branch per card.** A chat can work in its own git worktree on its own branch (`cb/<key>-<title>`), so several chats in one repository never touch each other's files; your main checkout stays as it is. Turn it on per card (right-click → Work on its own branch) or for every new chat (Settings → Features). At Done the worktree folder is tidied away; the branch and its commits stay, and nothing uncommitted is ever deleted.
+- **Open PR.** One button pushes the chat's branch and opens a pull request (`gh`) or merge request (`glab`). The card shows the request and its checks; when checks fail, right-click → Ask Claude to fix the failing checks.
+- **Autopilot.** For a ticket or task: own branch → Claude plans first → you approve the plan (also from your phone) → Claude builds, tests and commits → a draft pull request opens by itself and is linked on the ticket. Tick Autopilot when importing tickets, or right-click a card.
+- **Check the work in Testing.** Optional: when a card reaches Testing, Claude checks its own work (tests, build, the page in its browser or the app in the simulator) and the card shows ✓ Checked or ✗ Check failed. Or right-click → Check the work now.
+- **Usage queue.** Right-click → Run when usage allows: queued cards start by themselves, oldest first, when an account has room (at most N at once, below a 5-hour limit you choose). A chat that hits a limit joins the queue and carries on after the reset, on another signed-in account if one has room.
+- **Start after another card.** Link cards so one starts by itself when the others reach Testing or Done.
+- **Claude time per card.** Each card counts how long Claude worked on it and an estimated cost; see it in the open chat, the Usage window and the daily sync.
+- **Phone push.** Optional notes on your phone through [ntfy](https://ntfy.sh) when a chat needs you or finishes, only while you're away from the computer if you like.
 - **Review changes.** See a diff of every file Claude edited in a chat. Keep (stage) or undo each one; new files go to the Trash.
 - **Auto model.** Sonnet with low effort for quick questions, Opus with high effort for big tasks. Can be set per chat.
 - **Repeating chats.** Run hourly, daily, on weekdays or weekly, either continuing the same chat or starting a new one each time.
@@ -47,11 +55,13 @@ Some features use tools you may already have. Without them, the rest of the app 
 
 | Feature | Needs |
 | --- | --- |
-| Pull / merge request badges | [`gh`](https://cli.github.com) (GitHub) or [`glab`](https://gitlab.com/gitlab-org/cli) (GitLab), signed in |
+| Pull / merge request badges, Open PR, Autopilot | [`gh`](https://cli.github.com) (GitHub) or [`glab`](https://gitlab.com/gitlab-org/cli) (GitLab), signed in |
 | iOS simulators (Mac only) | Xcode, plus [`idb`](https://fbidb.io) for input |
 | Android emulators | `adb` (Android SDK platform tools) |
 | Phone access from outside your home | [Tailscale](https://tailscale.com) on the Mac and the phone |
 | Voice input | whisper.cpp, see below |
+| Own branch per card | git 2.31 or newer |
+| Phone push | the free [ntfy](https://ntfy.sh) app on your phone |
 
 ### Voice setup
 

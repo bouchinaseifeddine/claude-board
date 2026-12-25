@@ -943,3 +943,15 @@ body.resizing .resizer.active { pointer-events: auto; }
 /* ---------- Windows / Linux: native window buttons sit on the right, no traffic-light gap on the left ---------- */
 [data-platform="win32"] header.bar, [data-platform="linux"] header.bar { padding-right: 150px; }
 [data-platform="win32"] .onb-skip, [data-platform="linux"] .onb-skip { right: 160px; }
+
+/* own branch, Autopilot, queue, links, checks, Claude time */
+.chip.wt { color: #0e7490; border-color: color-mix(in srgb, #0e7490 35%, transparent); }
+.chip.auto { color: #7c3aed; border-color: color-mix(in srgb, #7c3aed 40%, transparent); background: color-mix(in srgb, #7c3aed 8%, transparent); font-weight: 600; }
+.chip.queued { color: #b45309; border-color: color-mix(in srgb, #b45309 40%, transparent); }
+.chip.after { color: var(--ink-3, #888); border-style: dashed; }
+.chip.check.pass { color: #15803d; border-color: color-mix(in srgb, #15803d 40%, transparent); background: color-mix(in srgb, #15803d 8%, transparent); }
+.chip.check.fail { color: #fff; background: #dc2626; border-color: #dc2626; font-weight: 600; }
+.chip.check.run { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.chip.stats { color: var(--ink-3, #888); max-width: 260px; }
+.tk-auto { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px; cursor: pointer; }
+#nTopic, #nServer { min-width: 200px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }

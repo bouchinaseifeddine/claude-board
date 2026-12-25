@@ -99,7 +99,8 @@ export async function gather({ projectsDir, sessions, board, from, to, scope }) 
 
   // 3) what is on the board right now (for "today" plans and blockers)
   const board_now = board.cards.filter((c) => scope !== 'project' || c.projectId === proj.id)
-    .map((c) => ({ ticket: c.key, title: c.title, status: (board.projects.find((p) => p.id === c.projectId) || proj).columns.find((x) => x.id === c.col)?.name }));
+    .map((c) => ({ ticket: c.key, title: c.title, status: (board.projects.find((p) => p.id === c.projectId) || proj).columns.find((x) => x.id === c.col)?.name,
+      ...(c.stats?.runs ? { claude: `${c.stats.runs} run(s), ${Math.round((c.stats.ms || 0) / 60000)} min` } : {}), ...(c.pr?.url ? { pr: c.pr.url } : {}), ...(c.check?.status ? { check: c.check.status } : {}) }));
   return { chats, commits, mrs, board: board_now };
 }
 

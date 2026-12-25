@@ -118,6 +118,17 @@ function render() {
   if (tab === 'board') renderBoard(); else if (tab === 'chats') renderSessions(); else renderDevices();
   if (tab !== 'devices') stopDevice();
 }
+// own branch, Autopilot, queue and check state (set on the computer or here)
+function flowChips(c) {
+  const out = [];
+  if (c.autopilot) out.push('<span class="chip auto">✦ Autopilot</span>');
+  else if (c.wt?.branch && !c.wt.removed) out.push('<span class="chip">⑂ own branch</span>');
+  if (c.queued) out.push('<span class="chip queued">⏳ Queued</span>');
+  if (c.check?.status === 'pass') out.push('<span class="chip check pass">✓ Checked</span>');
+  else if (c.check?.status === 'fail') out.push('<span class="chip check fail">✗ Check failed</span>');
+  else if (c.check?.status === 'running') out.push('<span class="chip">… Checking</span>');
+  return out.join('');
+}
 function renderBoard() {
   const p = P(); col ||= p.columns.find((c) => c.id === 'doing')?.id || p.columns[0].id;
   if (!p.columns.some((c) => c.id === col)) col = p.columns[0].id;
@@ -134,7 +145,7 @@ function renderBoard() {
     const el = document.createElement('div'); el.className = 'card';
     el.innerHTML = `<div class="k">${esc(c.key)}</div><div class="t">${esc(c.title)}</div>
       <div class="meta">${st === 'waiting' ? '<span class="chip hot">Needs you</span>' : st ? '<span class="chip live"><span class="pip"></span>Working</span>' : busyElsewhere.has(c.id) ? '<span class="chip live elsewhere"><span class="pip"></span>In Claude Code</span>' : ''}
-      <span class="chip">${esc(workOf(c) ? base(workOf(c).root) : repoOf(c.cwd)?.name || base(c.cwd))}</span>${workOf(c)?.others?.length ? `<span class="chip">+${workOf(c).others.length}</span>` : ''}${badges(c)}<span class="when">${ago(c.lastActivity || s?.lastModified)}</span></div>`;
+      <span class="chip">${esc(workOf(c) ? base(workOf(c).root) : repoOf(c.cwd)?.name || base(c.cwd))}</span>${workOf(c)?.others?.length ? `<span class="chip">+${workOf(c).others.length}</span>` : ''}${badges(c)}${flowChips(c)}<span class="when">${ago(c.lastActivity || s?.lastModified)}</span></div>`;
     const qb = qbox(c); if (qb) el.append(qb);
     el.onclick = () => openChat(c.id);
     let t; el.ontouchstart = () => (t = setTimeout(() => { t = null; moveSheet(c); }, 550));
