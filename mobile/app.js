@@ -1,6 +1,6 @@
 // Claude Board for your phone. Talks to Claude Board on your computer over your Wi-Fi.
 {
-const $ = (s) => document.querySelector(s);
+const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const base = (p) => (p || '').split('/').filter(Boolean).pop() || 'Home';
@@ -115,7 +115,8 @@ function render() {
   $$('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   $$('.view').forEach((v) => (v.hidden = v.dataset.view !== tab));
   $('#needsDot').hidden = !Object.values(runs).includes('waiting');
-  if (tab === 'board') renderBoard(); else if (tab === 'chats') renderSessions(); else renderDevices();
+  // the devices view runs its own frame loop; rebuilding it on every board event would blank the screen
+  if (tab === 'board') renderBoard(); else if (tab === 'chats') renderSessions(); else if (!devLive) renderDevices();
   if (tab !== 'devices') stopDevice();
 }
 // own branch, Autopilot, queue and check state (set on the computer or here)
@@ -315,11 +316,11 @@ $('#newForm').onsubmit = async (e) => {
 };
 
 // ---------- devices ----------
-let devGen = 0, devSel = null, devList = [];
-function stopDevice() { devGen++; }
+let devGen = 0, devSel = null, devList = [], devLive = false;
+function stopDevice() { devGen++; devLive = false; }
 async function renderDevices() {
-  const gen = ++devGen;
-  let res; try { res = await call('devices:list'); } catch { return; }
+  const gen = ++devGen; devLive = true;
+  let res; try { res = await call('devices:list'); } catch { if (gen === devGen) devLive = false; return; } // next event tries again
   if (gen !== devGen) return;
   devList = res.devices;
   if (!devList.some((d) => d.id === devSel)) devSel = devList[0]?.id || null;
@@ -341,14 +342,14 @@ async function renderDevices() {
     <div class="devctrl">${d.kind === 'android' ? '<button class="btn" data-b="back" style="flex:1">Back</button>' : ''}<button class="btn" data-b="home" style="flex:1">Home</button></div>` : '<p class="empty">View only: control needs idb on the Mac.</p>'}`;
   const phone = $('.phone', w), img = $('img', w), inp = $$('.devctrl input:not(.urlbar)', w)[0];
   const act = (a) => call('devices:input', { id: d.id, action: a }).catch((e) => toast(e.message));
-  let first = true;
+  let ar = 0;
   (async () => {
     while (gen === devGen) {
       try {
         const f = await call('devices:frame', { id: d.id, maxW: Math.min(900, Math.round(phone.clientWidth * (devicePixelRatio || 2))) });
         if (gen !== devGen) return;
         img.src = `data:${f.mime};base64,${f.data}`;
-        if (first) { phone.style.setProperty('--ar', f.w / f.h); first = false; }
+        if (Math.abs(f.w / f.h - ar) > 0.01) { ar = f.w / f.h; phone.style.setProperty('--ar', ar); } // also after rotation
       } catch { await new Promise((r) => setTimeout(r, 1500)); }
       await new Promise((r) => setTimeout(r, document.hidden ? 2000 : 150));
     }
@@ -370,7 +371,7 @@ async function renderDevices() {
   $$('[data-b]', w).forEach((b) => (b.onclick = () => act({ type: 'button', button: b.dataset.b })));
 }
 
-function showBrowser(cardId) { devSel = 'browser:' + cardId; if (openId) closeChat(); tab = 'devices'; render(); }
+function showBrowser(cardId) { devSel = 'browser:' + cardId; stopDevice(); if (openId) closeChat(); tab = 'devices'; render(); }
 
 // ---------- daily sync ----------
 const daily = { which: new Date().getHours() < 14 ? 'yesterday' : 'today', scope: 'all', lang: 'en', req: 0, text: '' };
