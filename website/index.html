@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Claude Board: a sprint board for your Claude Code chats</title>
-<meta name="description" content="A free, open-source Mac app that puts every Claude Code chat on a board, so you see what needs you, what's running and what's done. With a phone app for when you're out.">
+<meta name="description" content="A free, open-source app for Mac, Windows and Linux that puts every Claude Code chat on a board, so you see what needs you, what's running and what's done. With a phone app for when you're out.">
 <meta property="og:title" content="Claude Board">
 <meta property="og:description" content="A sprint board for your Claude Code chats. Free and open source.">
 <meta property="og:image" content="https://claude-board.netlify.app/img/chat.jpg">
@@ -27,7 +27,7 @@
     <div class="nav-cta">
       <a class="icon-btn" href="https://github.com/bouchinaseifeddine/claude-board" target="_blank" rel="noopener" aria-label="GitHub"><svg viewBox="0 0 16 16"><path d="M8 .5a7.5 7.5 0 0 0-2.4 14.6c.4.1.5-.2.5-.4v-1.4c-2.1.5-2.5-.9-2.5-.9-.3-.9-.8-1.1-.8-1.1-.7-.5 0-.5 0-.5.8.1 1.2.8 1.2.8.7 1.2 1.8.8 2.2.6.1-.5.3-.8.5-1-1.7-.2-3.4-.8-3.4-3.7 0-.8.3-1.5.8-2-.1-.2-.3-1 .1-2 0 0 .6-.2 2.1.8a7 7 0 0 1 3.8 0c1.4-1 2.1-.8 2.1-.8.4 1 .2 1.8.1 2 .5.5.8 1.2.8 2 0 2.9-1.8 3.5-3.4 3.7.3.2.5.7.5 1.4v2.1c0 .2.1.5.5.4A7.5 7.5 0 0 0 8 .5z"/></svg></a>
       <a class="btn btn-sm btn-ghost hide-sm" href="#donate"><span class="heart">♥</span> Support</a>
-      <a class="btn btn-sm btn-primary" href="https://github.com/bouchinaseifeddine/claude-board/releases/latest/download/Claude-Board-mac-arm64.zip" data-download>Download</a>
+      <a class="btn btn-sm btn-primary" href="https://github.com/bouchinaseifeddine/claude-board/releases/download/v1.3.0/Claude-Board-1.3.0-mac-arm64.zip" data-dl="mac-arm64" data-primary>Download</a>
     </div>
   </div>
 </header>
@@ -39,20 +39,21 @@
     <div class="bg-grid"></div>
     <div class="orb orb-a"></div><div class="orb orb-b"></div>
     <div class="wrap hero-in">
-      <a class="pill" href="https://github.com/bouchinaseifeddine/claude-board/releases/latest" target="_blank" rel="noopener"><span class="dot"></span>v1.0 for macOS · free &amp; open source <span class="arr">→</span></a>
+      <a class="pill" href="https://github.com/bouchinaseifeddine/claude-board/releases/latest" target="_blank" rel="noopener"><span class="dot"></span><span><span id="ver">v1.3.0</span> · Mac, Windows &amp; Linux<span class="hide-sm"> · free &amp; open source</span></span> <span class="arr">→</span></a>
       <h1>Stop juggling terminals.<br><span class="grad">Run Claude Code from a board.</span></h1>
       <p class="lead">Every Claude Code chat becomes a card. Claude works, the card moves. When it needs you, you know right away, and you can answer, approve and review without hunting for the right window.</p>
       <div class="cta">
-        <a class="btn btn-primary btn-lg" href="https://github.com/bouchinaseifeddine/claude-board/releases/latest/download/Claude-Board-mac-arm64.zip" data-download>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 8.4c0-1.6 1.3-2.3 1.3-2.4-.7-1-1.8-1.2-2.2-1.2-.9-.1-1.8.6-2.3.6-.5 0-1.2-.5-2-.5C4.9 4.9 3.8 5.6 3.2 6.6c-1.3 2.2-.3 5.5.9 7.3.6.9 1.3 1.9 2.2 1.8.9 0 1.2-.6 2.3-.6 1 0 1.3.6 2.2.6.9 0 1.5-.9 2.1-1.8.7-1 .9-1.9.9-2-.1 0-1.7-.7-1.7-2.5zM9.6 3.6c.5-.6.8-1.4.7-2.2-.7 0-1.5.5-2 1.1-.4.5-.8 1.3-.7 2.1.8.1 1.5-.4 2-1z"/></svg>
-          Download for Mac
+        <a class="btn btn-primary btn-lg" id="heroDl" href="https://github.com/bouchinaseifeddine/claude-board/releases/download/v1.3.0/Claude-Board-1.3.0-mac-arm64.zip" data-dl="mac-arm64" data-primary>
+          <svg viewBox="0 0 16 16" aria-hidden="true" id="heroIc"><path d="M11.2 8.4c0-1.6 1.3-2.3 1.3-2.4-.7-1-1.8-1.2-2.2-1.2-.9-.1-1.8.6-2.3.6-.5 0-1.2-.5-2-.5C4.9 4.9 3.8 5.6 3.2 6.6c-1.3 2.2-.3 5.5.9 7.3.6.9 1.3 1.9 2.2 1.8.9 0 1.2-.6 2.3-.6 1 0 1.3.6 2.2.6.9 0 1.5-.9 2.1-1.8.7-1 .9-1.9.9-2-.1 0-1.7-.7-1.7-2.5zM9.6 3.6c.5-.6.8-1.4.7-2.2-.7 0-1.5.5-2 1.1-.4.5-.8 1.3-.7 2.1.8.1 1.5-.4 2-1z"/></svg>
+          <span id="heroDlTxt">Download for Mac</span>
         </a>
         <a class="btn btn-ghost btn-lg" href="https://github.com/bouchinaseifeddine/claude-board" target="_blank" rel="noopener">Star on GitHub <span class="arr">→</span></a>
       </div>
-      <p class="fine" id="heroFine">Apple Silicon · works with your own <a href="https://docs.claude.com/en/docs/claude-code/overview" target="_blank" rel="noopener">Claude Code</a> and Claude plan</p>
+      <p class="also" id="also">Also for: <a href="https://github.com/bouchinaseifeddine/claude-board/releases/download/v1.3.0/Claude-Board-1.3.0-mac-x64.zip" data-dl="mac-x64">Intel Mac</a> · <a href="https://github.com/bouchinaseifeddine/claude-board/releases/download/v1.3.0/Claude-Board-1.3.0-win-x64.exe" data-dl="win-x64">Windows</a> · Linux (<a href="https://github.com/bouchinaseifeddine/claude-board/releases/download/v1.3.0/Claude-Board-1.3.0-linux-x64.AppImage" data-dl="linux-appimage">.AppImage</a> / <a href="https://github.com/bouchinaseifeddine/claude-board/releases/download/v1.3.0/Claude-Board-1.3.0-linux-x64.deb" data-dl="linux-deb">.deb</a>)</p>
+      <p class="fine" id="heroFine"><a href="https://docs.claude.com/en/docs/claude-code/overview" target="_blank" rel="noopener">Claude Code</a> comes built in · works with your own Claude plan</p>
 
       <div class="hero-stage">
-        <div class="float f1"><span class="fdot amber"></span><b>ACME-11</b>&nbsp;needs your approval</div>
+        <div class="float f1"><span class="fdot amber"></span><b>ACME-20</b>&nbsp;needs your approval</div>
         <div class="float f2"><span class="fdot green"></span>Done · 2 files changed</div>
         <div class="float f3"><span class="fdot blue"></span>Auto picked&nbsp;<b>Sonnet</b>&nbsp;· low effort</div>
         <div class="window">
@@ -68,7 +69,7 @@
     <div class="wrap strip-in">
       <div><b>Same sessions</b><span>as Claude Code in your terminal</span></div>
       <div><b>All your accounts</b><span>switch without losing the chat</span></div>
-      <div><b>100% local</b><span>your code stays on your Mac</span></div>
+      <div><b>100% local</b><span>your code stays on your computer</span></div>
       <div><b>Free</b><span>and open source</span></div>
     </div>
   </section>
@@ -91,7 +92,7 @@
       <article>
         <span class="num">3</span>
         <h3>Step in only when needed</h3>
-        <p>A question, an approval, a finished change to review. The card lights up and tells you, on your Mac or your phone.</p>
+        <p>A question, an approval, a finished change to review. The card lights up and tells you, on your computer or your phone.</p>
       </article>
     </div>
   </section>
@@ -107,8 +108,8 @@
       <div class="story-txt">
         <span class="tag amber">Never miss a question</span>
         <h3>See what needs you, instantly</h3>
-        <p>When Claude asks something or wants permission, that card lights up. Answer or approve it right on the card, without opening the chat. A menu bar icon and notifications tell you even when the window is closed.</p>
-        <ul class="ticks"><li>Answer questions and approve tools from the card</li><li>Menu bar shows what's waiting, running and done</li><li>A notification the moment a chat finishes</li></ul>
+        <p>When Claude asks something or wants permission, that card lights up. Answer or approve it right on the card, without opening the chat. A menu bar (or tray) icon and notifications tell you even when the window is closed.</p>
+        <ul class="ticks"><li>Answer questions and approve tools from the card</li><li>Menu bar or tray icon shows what's waiting, running and done</li><li>A notification the moment a chat finishes</li></ul>
       </div>
       <div class="story-vis">
         <div class="mock col">
@@ -167,13 +168,39 @@
       </div>
     </div>
 
-    <!-- 4 accounts: switch and keep the chat -->
+    <!-- 4 autopilot: own branch, checks, PR -->
+    <div class="story reveal" id="autopilot">
+      <div class="story-txt">
+        <span class="tag violet">From ticket to pull request</span>
+        <h3>Own branch, Autopilot and one-click PRs</h3>
+        <p>Each chat can work on <b>its own branch</b> in its own git worktree, so several chats in one repo never touch each other's files. With <b>Autopilot</b>, Claude plans first, you approve the plan (from your phone too), then Claude builds, tests and commits, and a draft pull request opens and gets linked on the ticket.</p>
+        <ul class="ticks"><li><b>Own branch per card:</b> <code>cb/&lt;key&gt;-&lt;title&gt;</code>; your main checkout stays as it is. At Done the worktree is tidied away, the branch is kept</li><li><b>Open PR:</b> one button pushes the branch and opens a pull request (<code>gh</code>) or merge request (<code>glab</code>), with its checks on the card</li><li><b>Check in Testing:</b> Claude checks its own work (tests, build, the page or the app) and the card shows ✓ Checked or ✗ Check failed</li></ul>
+      </div>
+      <div class="story-vis">
+        <div class="mock pilot">
+          <div class="mcard">
+            <div class="mrow"><span class="key">ACME-14</span><span class="chips"><span class="chip wt">⑂ own branch</span><span class="chip auto">✦ Autopilot</span></span></div>
+            <b>Add CSV export to the orders page</b>
+            <div class="branch"><code>cb/acme-14-add-csv-export-to-the-orders</code></div>
+          </div>
+          <ol class="flow">
+            <li class="done"><span class="st">✓</span><div><b>Plan approved</b><small>4 steps · approved from your phone</small></div></li>
+            <li class="done"><span class="st">✓</span><div><b>Built and committed</b><small>3 files changed · 2 commits</small></div></li>
+            <li class="done"><span class="st">✓</span><div><b>Checked</b><small>tests and build pass</small></div></li>
+            <li class="now"><span class="st">⇡</span><div><b>Draft pull request opened</b><small>linked on ACME-14</small></div></li>
+          </ol>
+          <div class="mrow stats"><span class="chip stat">⏱ 14 min · 2 runs · ≈$1.80</span><span class="mbtn sm">⇡ Open PR</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5 accounts: switch and keep the chat -->
     <div class="story rev reveal" id="accounts">
       <div class="story-txt">
         <span class="tag amber">Never stuck on a limit</span>
-        <h3>Hit a limit? Switch account and keep chatting.</h3>
-        <p>Add all your Claude accounts, personal and work, and switch between them with one click. When one runs out mid-task, Claude Board offers to <b>continue the very same chat on another account</b>. The whole conversation comes with it, so Claude picks up exactly where it stopped. No copy-pasting, no starting over.</p>
-        <ul class="ticks"><li>Several Claude accounts, one click to switch</li><li>5-hour and weekly usage for each, always in view</li><li>"Switch &amp; continue" keeps the full chat history</li></ul>
+        <h3>Hit a limit? Switch account, or let it wait.</h3>
+        <p>Add all your Claude accounts, personal and work, and switch between them with one click. When one runs out mid-task, Claude Board offers to <b>continue the very same chat on another account</b>. The whole conversation comes with it, so Claude picks up exactly where it stopped. No copy-pasting, no starting over. Or queue the work: it starts by itself when an account has room.</p>
+        <ul class="ticks"><li>Several Claude accounts, one click to switch; 5-hour and weekly usage for each, always in view</li><li><b>Usage queue:</b> "Run when usage allows" starts queued cards, oldest first, as soon as an account has room</li><li>A chat that hits a limit carries on by itself after the reset, on another signed-in account if one has room</li></ul>
       </div>
       <div class="story-vis">
         <div class="mock accts">
@@ -188,17 +215,18 @@
             <div class="mrow btns"><span class="mbtn ok">Switch &amp; continue</span><span class="mbtn">Wait</span></div>
           </div>
           <div class="resumed"><span class="fdot green"></span>Switched to Work · chat continued where it stopped</div>
+          <div class="queue"><span class="qic">⏳</span><span><b>2 cards queued</b> · start when an account has room</span></div>
         </div>
       </div>
     </div>
 
-    <!-- 4 phone -->
+    <!-- 6 phone -->
     <div class="story reveal" id="phone">
       <div class="story-txt">
         <span class="tag violet">Away from your desk</span>
         <h3>Your board in your pocket</h3>
-        <p>Leave the laptop at home and keep going. Scan a QR code and the board opens on your phone: chat, approve, answer questions, even watch simulators. Add it to your Home Screen and it feels like an app.</p>
-        <ul class="ticks"><li><b>At home:</b> works over your Wi-Fi, nothing to set up</li><li><b>Anywhere:</b> with free <a href="https://tailscale.com" target="_blank" rel="noopener">Tailscale</a>; your Mac never opens to the internet</li><li><b>Keep this Mac awake</b> with one switch while you're out</li></ul>
+        <p>Leave the laptop at home and keep going. Scan a QR code and the board opens on your phone: chat, approve plans, answer questions. The Devices view shows the simulators, emulators and browser pages open on your computer. Add it to your Home Screen and it feels like an app.</p>
+        <ul class="ticks"><li><b>At home:</b> works over your Wi-Fi, nothing to set up</li><li><b>Anywhere:</b> with free <a href="https://tailscale.com" target="_blank" rel="noopener">Tailscale</a>; your computer never opens to the internet</li><li><b>Push notifications</b> through the free <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> app when a chat needs you or finishes, only while you're away if you like</li><li><b>Keep your computer awake</b> with one switch while you're out</li></ul>
       </div>
       <div class="story-vis phone-vis">
         <div class="phone"><img src="img/phone.jpg" alt="Claude Board on a phone showing the In Progress column" loading="lazy" width="780" height="1624"></div>
@@ -221,9 +249,13 @@
       <article><span class="bi">☀</span><h3>Daily sync</h3><p>Writes your stand-up from what Claude actually did yesterday.</p></article>
       <article><span class="bi">◉</span><h3>Voice and talk mode</h3><p>Dictate, hear replies read aloud, or go fully hands-free.</p></article>
       <article><span class="bi">✈</span><h3>Tickets in, results out</h3><p>Turn tickets from Plane, Linear, Jira, GitHub or GitLab into cards, and post the result back as a comment when you press the button.</p></article>
-      <article><span class="bi">▢</span><h3>Simulators and a browser</h3><p>Watch iOS simulators, Android emulators and a browser Claude can drive, right on the board.</p></article>
+      <article><span class="bi">▢</span><h3>Simulators and a browser</h3><p>Watch iOS simulators (Mac), Android emulators and a browser Claude can drive, on the board and your phone.</p></article>
       <article><span class="bi">⎘</span><h3>Drop in files</h3><p>Attach files and screenshots to any chat by dragging them onto it.</p></article>
-      <article><span class="bi">⎇</span><h3>Branches and merge requests</h3><p>See each card's branch and merge request status at a glance.</p></article>
+      <article><span class="bi">⏱</span><h3>Time and cost per card</h3><p>See how long Claude worked on each card and an estimated cost at API prices.</p></article>
+      <article><span class="bi">⎇</span><h3>Branch and PR badges</h3><p>Each card shows its branch, its pull or merge request and the checks on it.</p></article>
+      <article><span class="bi">⇢</span><h3>Start after another card</h3><p>Link cards, and one starts by itself when the others reach Testing or Done.</p></article>
+      <article><span class="bi">◎</span><h3>An account per project</h3><p>Give a project its own Claude account, so its chats always run there.</p></article>
+      <article><span class="bi">✉</span><h3>Phone push</h3><p>A short note on your phone via ntfy when a chat needs you or finishes.</p></article>
     </div>
   </section>
 
@@ -232,8 +264,8 @@
     <div class="privacy reveal">
       <div class="lock"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
       <div>
-        <h3>It runs on your Mac. That's it.</h3>
-        <p>No account, no cloud, no tracking. Claude Board talks to Claude Code on your machine, with your own Claude plan. Your board, chats and keys stay local, and keys are locked in the macOS keychain.</p>
+        <h3>It runs on your computer. That's it.</h3>
+        <p>No account, no cloud, no tracking. Claude Board talks to Claude Code on your machine, with your own Claude plan. Your board, chats and keys stay local. Keys are encrypted by your system: the macOS Keychain, Windows (DPAPI) or a Linux keyring such as gnome-keyring or KWallet.</p>
       </div>
     </div>
   </section>
@@ -242,12 +274,13 @@
   <section id="install" class="section wrap">
     <p class="eyebrow center">Get started</p>
     <h2>Up and running in a minute</h2>
-    <ol class="install reveal">
-      <li><span class="num">1</span><div><b>Install Claude Code</b><p>and sign in once, if you haven't already. Claude Board uses it with your own plan.</p></div></li>
-      <li><span class="num">2</span><div><b><a href="https://github.com/bouchinaseifeddine/claude-board/releases/latest/download/Claude-Board-mac-arm64.zip" data-download>Download Claude Board</a></b><p>Unzip it and drag <i>Claude Board</i> into Applications.</p></div></li>
-      <li><span class="num">3</span><div><b>Open it</b><p>It isn't Apple-notarised yet, so the first time go to <i>System Settings → Privacy &amp; Security</i> and click <i>Open Anyway</i>.</p></div></li>
+    <ol class="install os reveal">
+      <li id="inst-mac"><span class="num os-ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 8.4c0-1.6 1.3-2.3 1.3-2.4-.7-1-1.8-1.2-2.2-1.2-.9-.1-1.8.6-2.3.6-.5 0-1.2-.5-2-.5C4.9 4.9 3.8 5.6 3.2 6.6c-1.3 2.2-.3 5.5.9 7.3.6.9 1.3 1.9 2.2 1.8.9 0 1.2-.6 2.3-.6 1 0 1.3.6 2.2.6.9 0 1.5-.9 2.1-1.8.7-1 .9-1.9.9-2-.1 0-1.7-.7-1.7-2.5zM9.6 3.6c.5-.6.8-1.4.7-2.2-.7 0-1.5.5-2 1.1-.4.5-.8 1.3-.7 2.1.8.1 1.5-.4 2-1z"/></svg></span><div><b>Mac</b><p><a href="https://github.com/bouchinaseifeddine/claude-board/releases/download/v1.3.0/Claude-Board-1.3.0-mac-arm64.zip" data-dl="mac-arm64">Apple Silicon</a> or <a href="https://github.com/bouchinaseifeddine/claude-board/releases/download/v1.3.0/Claude-Board-1.3.0-mac-x64.zip" data-dl="mac-x64">Intel</a> zip. Unzip it and drag <i>Claude Board</i> into Applications.</p><p>It isn't Apple-notarised yet, so the first time go to <i>System Settings → Privacy &amp; Security</i> and click <i>Open Anyway</i>.</p></div></li>
+      <li id="inst-win"><span class="num os-ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2.6l5.7-.8v5.5H1zm6.5-.9L15 .6v6.7H7.5zM1 8.1h5.7v5.5L1 12.9zm6.5 0H15v6.7l-7.5-1.1z"/></svg></span><div><b>Windows</b><p>Run the <a href="https://github.com/bouchinaseifeddine/claude-board/releases/download/v1.3.0/Claude-Board-1.3.0-win-x64.exe" data-dl="win-x64">.exe installer</a> (Windows 10/11, x64).</p><p>It isn't code-signed yet, so SmartScreen warns the first time: click <i>More info → Run anyway</i>.</p></div></li>
+      <li id="inst-linux"><span class="num os-ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v10H2zm1.5 2.3L6 7.5 3.5 9.7l.9 1L8 7.5 4.4 4.3zM8 10v1.2h4.5V10z"/></svg></span><div><b>Linux</b><p>The <a href="https://github.com/bouchinaseifeddine/claude-board/releases/download/v1.3.0/Claude-Board-1.3.0-linux-x64.AppImage" data-dl="linux-appimage">.AppImage</a>: <code>chmod +x</code> it and run it. Or install the <a href="https://github.com/bouchinaseifeddine/claude-board/releases/download/v1.3.0/Claude-Board-1.3.0-linux-x64.deb" data-dl="linux-deb">.deb</a>.</p><p>To keep keys encrypted, have a keyring such as gnome-keyring or KWallet.</p></div></li>
     </ol>
-    <p class="fine center">Apple Silicon (M1 or newer). Rather build it yourself? <a href="https://github.com/bouchinaseifeddine/claude-board#run-it" target="_blank" rel="noopener">It's two commands.</a></p>
+    <p class="fine center inst-note">Claude Code comes inside the app. If you already use Claude Code, Claude Board uses that login; if not, press <i>Sign in</i> under <i>Settings → Claude accounts</i>. On Mac, Windows and the AppImage, new versions install from an <i>Update</i> button; the .deb points you to the download.</p>
+    <p class="fine center">Windows and Linux are newer, so please <a href="https://github.com/bouchinaseifeddine/claude-board/issues" target="_blank" rel="noopener">report problems</a>. Rather build it yourself? <a href="https://github.com/bouchinaseifeddine/claude-board#run-it-from-source" target="_blank" rel="noopener">It's two commands.</a></p>
   </section>
 
   <!-- ============ DONATE ============ -->
@@ -257,7 +290,7 @@
       <div class="donate-txt">
         <p class="eyebrow">Keep it free</p>
         <h2>Like it? Buy me a coffee.</h2>
-        <p>Claude Board is free and open source, built in evenings and weekends. Tips pay for new features, fixes and, one day, an Apple-notarised app with no security warning.</p>
+        <p>Claude Board is free and open source, built in evenings and weekends. Tips pay for new features, fixes and, one day, a signed app with no security warning on Mac and Windows.</p>
         <p class="fine">Card, Apple Pay, Google Pay or PayPal via Ko-fi · one-time or monthly</p>
       </div>
       <div class="donate-act">
@@ -278,10 +311,12 @@
     <h2>Questions</h2>
     <details><summary>Is it really free?</summary><p>Yes, and open source. You use your own Claude plan through Claude Code, so Claude Board itself costs nothing.</p></details>
     <details><summary>Does it replace Claude Code?</summary><p>No, it sits next to it. Every card is a real Claude Code session: start a chat in the terminal and continue it on the board, or the other way round.</p></details>
-    <details><summary>Does my code leave my Mac?</summary><p>No. Claude Board runs locally and talks to Claude Code on your Mac. The phone connects straight to your Mac, at home or through your own Tailscale network.</p></details>
-    <details><summary>Do I need a Claude subscription?</summary><p>You need Claude Code signed in with a Claude plan or an API key, the same as using Claude Code on its own.</p></details>
-    <details><summary>Windows or Intel Macs?</summary><p>Not yet. It's built for Apple Silicon Macs. Contributions are welcome.</p></details>
-    <details><summary>Why does macOS warn me when I open it?</summary><p>Apple charges for notarising apps. Until donations cover it, macOS asks you to confirm once under Privacy &amp; Security. All the code is on GitHub if you'd like to check it or build it yourself.</p></details>
+    <details><summary>Do I need to install Claude Code first?</summary><p>No, Claude Code comes inside the app. If you have your own copy, Claude Board uses the newest one it finds, and your existing login.</p></details>
+    <details><summary>Does my code leave my computer?</summary><p>No more than with Claude Code on its own. Claude Board runs locally and talks to Claude Code on your computer. The phone connects straight to your computer, at home or through your own Tailscale network.</p></details>
+    <details><summary>Do I need a Claude subscription?</summary><p>You need a Claude plan or an API key, the same as using Claude Code on its own. Sign in from <i>Settings → Claude accounts</i>, or keep the login you already have.</p></details>
+    <details><summary>Which systems does it run on?</summary><p>macOS (Apple Silicon and Intel), Windows 10/11 (x64) and Linux (x64, as .AppImage or .deb). Windows and Linux are newer and have had less testing, so please report problems.</p></details>
+    <details><summary>Why does my computer warn me when I open it?</summary><p>The app isn't notarised by Apple or code-signed for Windows yet, which costs money. Until donations cover it, confirm once: on Mac under <i>Privacy &amp; Security → Open Anyway</i>, on Windows with <i>More info → Run anyway</i>. All the code is on GitHub if you'd like to check it or build it yourself.</p></details>
+    <details><summary>How does it update?</summary><p>On Mac, Windows and with the Linux AppImage, an <i>Update</i> button appears when a new version is out; one click installs it and restarts. Your chats, cards and settings stay. The .deb can't update itself and points you to the download instead.</p></details>
   </section>
 </main>
 
@@ -307,10 +342,55 @@
   const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.1 });
   document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
 
-  // phones and other computers can't run the app: say so
+  // ---- downloads: pick the right file for this computer, and the newest release from GitHub ----
   const ua = navigator.userAgent;
-  if (!(/Macintosh/.test(ua) && !/iPhone|iPad/.test(ua)))
-    document.getElementById('heroFine').textContent = 'For Apple Silicon Macs. Open this page on your Mac to download; the phone app comes from your Mac once it\'s installed.';
+  const mobile = /iPhone|iPad|iPod|Android|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const os = mobile ? 'mobile' : /Windows/.test(ua) ? 'win' : /Macintosh|Mac OS X/.test(ua) ? 'mac' : /Linux|X11|CrOS/.test(ua) ? 'linux' : 'mac';
+  const ICONS = {
+    mac: document.getElementById('heroIc').innerHTML,
+    win: '<path d="M1 2.6l5.7-.8v5.5H1zm6.5-.9L15 .6v6.7H7.5zM1 8.1h5.7v5.5L1 12.9zm6.5 0H15v6.7l-7.5-1.1z"/>',
+    linux: '<path d="M2 3h12v10H2zm1.5 2.3L6 7.5 3.5 9.7l.9 1L8 7.5 4.4 4.3zM8 10v1.2h4.5V10z"/>',
+  };
+  const link = (key, text) => `<a href="#" data-dl="${key}">${text}</a>`;
+  const ALSO = {
+    mac: `Also for: ${link('mac-x64', 'Intel Mac')} · ${link('win-x64', 'Windows')} · Linux (${link('linux-appimage', '.AppImage')} / ${link('linux-deb', '.deb')})`,
+    win: `Also for: Mac (${link('mac-arm64', 'Apple Silicon')} / ${link('mac-x64', 'Intel')}) · Linux (${link('linux-appimage', '.AppImage')} / ${link('linux-deb', '.deb')})`,
+    linux: `Also: ${link('linux-deb', '.deb package')} · Mac (${link('mac-arm64', 'Apple Silicon')} / ${link('mac-x64', 'Intel')}) · ${link('win-x64', 'Windows')}`,
+  };
+  const PRIMARY = { mac: 'mac-arm64', win: 'win-x64', linux: 'linux-appimage' };
+  const BASE = 'https://github.com/bouchinaseifeddine/claude-board/releases/download/v1.3.0/Claude-Board-1.3.0-';
+  const FILES = { 'mac-arm64': 'mac-arm64.zip', 'mac-x64': 'mac-x64.zip', 'win-x64': 'win-x64.exe', 'linux-appimage': 'linux-x64.AppImage', 'linux-deb': 'linux-x64.deb' };
+  const urls = Object.fromEntries(Object.entries(FILES).map(([k, f]) => [k, BASE + f]));
+  const setLinks = () => document.querySelectorAll('[data-dl]').forEach((a) => { if (urls[a.dataset.dl]) a.href = urls[a.dataset.dl]; });
+
+  if (os === 'mobile') {
+    document.getElementById('heroFine').textContent = 'Claude Board runs on Mac, Windows and Linux. Open this page on your computer to download it; the phone app comes from your computer once it\'s installed.';
+    document.querySelectorAll('[data-primary]').forEach((a) => { a.removeAttribute('data-dl'); a.href = '#install'; });
+    document.getElementById('also').hidden = true;
+    document.getElementById('heroIc').innerHTML = '<path d="M8 1.5v8.2m0 0L4.8 6.5M8 9.7l3.2-3.2M2.5 11.5v2h11v-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>';
+    document.getElementById('heroDlTxt').textContent = 'All downloads';
+  } else {
+    const names = { mac: 'Mac', win: 'Windows', linux: 'Linux' };
+    document.getElementById('heroIc').innerHTML = ICONS[os];
+    document.getElementById('heroDlTxt').textContent = 'Download for ' + names[os];
+    document.querySelectorAll('[data-primary]').forEach((a) => { a.dataset.dl = PRIMARY[os]; });
+    document.getElementById('also').innerHTML = ALSO[os];
+    const card = document.getElementById('inst-' + os); if (card) card.classList.add('mine');
+  }
+  setLinks();
+
+  // newest release: never blocks the page; the versioned links above keep working if this fails
+  fetch('https://api.github.com/repos/bouchinaseifeddine/claude-board/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((rel) => {
+      if (!rel || !Array.isArray(rel.assets)) return;
+      const PICK = { 'mac-arm64': /-mac-arm64\.zip$/i, 'mac-x64': /-mac-x64\.zip$/i, 'win-x64': /-win-x64\.exe$/i, 'linux-appimage': /-linux-x64\.AppImage$/i, 'linux-deb': /-linux-x64\.deb$/i };
+      const ok = rel.assets.filter((a) => a && a.browser_download_url && !/-part-|parts\.json|\.blockmap$|\.yml$/i.test(a.name));
+      for (const [k, re] of Object.entries(PICK)) { const a = ok.find((x) => re.test(x.name)); if (a) urls[k] = a.browser_download_url; }
+      setLinks();
+      if (/^v?\d+(\.\d+)*$/.test(rel.tag_name || '')) document.getElementById('ver').textContent = 'v' + rel.tag_name.replace(/^v/, '');
+    })
+    .catch(() => {});
 </script>
 </body>
 </html>

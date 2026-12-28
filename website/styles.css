@@ -66,6 +66,10 @@ h2 { font-size: clamp(30px, 4vw, 46px); text-align: center; font-weight: 750; }
 .hero h1 { font-size: clamp(40px, 6.6vw, 80px); font-weight: 800; margin-top: 26px; letter-spacing: -.035em; line-height: 1.04; }
 .lead { color: var(--text-2); font-size: clamp(17px, 1.9vw, 20px); max-width: 700px; margin: 24px auto 0; }
 .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 36px; }
+.also { color: var(--muted); font-size: 14px; margin: 18px 0 0; }
+.also a { color: var(--text-2); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+.also a:hover { color: var(--text); text-decoration-color: var(--orange-2); }
+.hero .fine { margin-top: 8px; }
 .hero-stage { position: relative; margin: 72px auto 0; max-width: 1120px; }
 .window { position: relative; border-radius: 16px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow), 0 0 120px -20px rgba(240, 80, 43, .25); border: 1px solid var(--line-2); }
 .chrome { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; background: #1a1e2a; border-bottom: 1px solid var(--line); }
@@ -193,7 +197,28 @@ h2 { font-size: clamp(30px, 4vw, 46px); text-align: center; font-weight: 750; }
 .modal .btns { margin-top: 6px; }
 .resumed { display: flex; align-items: center; gap: 9px; justify-self: center; padding: 8px 14px; border-radius: 99px; background: rgba(52, 199, 123, .1); border: 1px solid rgba(52, 199, 123, .3); color: #a6ecc6; font-size: 13px; }
 
-/* story 5: phone */
+/* mock: queue line under the accounts modal */
+.queue { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--surface-3); border: 1px dashed var(--line-2); color: var(--text-2); font-size: 13px; }
+.queue b { color: var(--text); } .qic { font-size: 15px; }
+
+/* mock: autopilot */
+.pilot { display: grid; gap: 14px; max-width: 470px; margin: 0 auto; }
+.chips { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.chip.wt { color: #c9d8ff; background: rgba(91, 139, 255, .18); }
+.chip.auto { color: #ddd3ff; background: rgba(146, 119, 255, .24); }
+.chip.stat { color: var(--text-2); background: rgba(255, 255, 255, .06); font-weight: 600; font-family: var(--mono); font-size: 11.5px; }
+.branch code { font-size: 12px; color: var(--text-2); display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.flow { list-style: none; margin: 0; padding: 0 4px; display: grid; gap: 0; }
+.flow li { position: relative; display: flex; gap: 12px; padding: 0 0 14px; }
+.flow li:last-child { padding-bottom: 0; }
+.flow li:not(:last-child)::after { content: ""; position: absolute; left: 11px; top: 24px; bottom: 2px; width: 2px; background: rgba(52, 199, 123, .3); }
+.flow .st { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 12px; font-weight: 800; background: rgba(52, 199, 123, .18); color: var(--green); }
+.flow li.now .st { background: linear-gradient(135deg, var(--orange-2), var(--orange)); color: #fff; box-shadow: 0 0 0 4px rgba(240, 80, 43, .18); }
+.flow b { display: block; font-size: 14px; font-weight: 600; }
+.flow small { color: var(--muted); font-size: 12.5px; }
+.pilot .stats { padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* story 6: phone */
 .phone-vis { display: grid; place-items: center; }
 .phone { position: relative; width: min(300px, 80%); border-radius: 46px; padding: 11px; background: linear-gradient(160deg, #2a3045, #0d1018); box-shadow: var(--shadow), 0 0 0 1px rgba(255, 255, 255, .12) inset; }
 .phone img { border-radius: 36px; }
@@ -225,6 +250,11 @@ h2 { font-size: clamp(30px, 4vw, 46px); text-align: center; font-weight: 750; }
 .install b { font-size: 17px; } .install b a { color: var(--orange-2); }
 .install p { margin: 6px 0 0; color: var(--text-2); font-size: 14.5px; }
 .install i { color: var(--text); font-style: normal; font-weight: 600; }
+.install code { font-size: .85em; }
+.os-ic svg { width: 17px; height: 17px; fill: currentColor; }
+.install li.mine { border-color: rgba(255, 138, 76, .45); box-shadow: 0 0 0 4px rgba(240, 80, 43, .08); }
+.inst-note { max-width: 760px; margin: 24px auto 0; }
+.inst-note i { color: var(--text-2); font-style: normal; font-weight: 600; }
 
 /* ---------- donate (one section) ---------- */
 .donate { position: relative; overflow: hidden; display: grid; grid-template-columns: 1.15fr .85fr; gap: 56px; align-items: center; padding: 56px; border-radius: 28px; background: linear-gradient(135deg, #1d1420, #141826 55%, #111522); border: 1px solid rgba(255, 138, 76, .28); }
